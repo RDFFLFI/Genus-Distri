@@ -1,36 +1,30 @@
-import { Stack, TextField as MuiTextField } from "@mui/material";
-import React, { useEffect, useState } from "react";
-import AppTextBox from "../../custom/AppTextBox";
-import Autocomplete from "../../custom/AutoComplete";
-import { getCustomer } from "../../../services/functions/saveUser";
+import { TextField as MuiTextField, Stack } from "@mui/material";
+import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
+import dayjs from "dayjs";
+import { useEffect, useState } from "react";
+import { Controller } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
+import { getMinDateOffset } from "../../../services/constant/checkValue";
+import { getCustomer } from "../../../services/functions/saveUser";
+import useArcanaParamsHook from "../../../services/hooks/useArcanaParamsHook";
+import { useDebounceCallback } from "../../../services/hooks/useDebounceCallBack";
+import useParamsHook from "../../../services/hooks/useParamsHook";
+import {
+  useLazyCustomerQuery,
+  useLazyTdoQuery,
+  useLazyTypeQuery,
+  useTypeQuery
+} from "../../../services/server/api/arcana/arcanaAPI";
 import {
   useLazyOneChargingQuery,
   useOneChargingQuery,
 } from "../../../services/server/api/oneChargingAPI";
-import useParamsHook from "../../../services/hooks/useParamsHook";
 import {
-  clearCustomerData,
   setChargingData,
-  setProductData,
-  setTypeData,
+  setTypeData
 } from "../../../services/server/slice/valuesSlice";
-import {
-  useLazyCustomerQuery,
-  useLazyProductQuery,
-  useLazyTdoQuery,
-  useLazyTypeQuery,
-  useTypeQuery,
-} from "../../../services/server/api/arcana/arcanaAPI";
-import useArcanaParamsHook from "../../../services/hooks/useArcanaParamsHook";
-import { useDebounceCallback } from "../../../services/hooks/useDebounceCallBack";
-import { Controller, useFieldArray } from "react-hook-form";
-import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
-import dayjs from "dayjs";
-import { enqueueSnackbar } from "notistack";
-import { getMinDateOffset } from "../../../services/constant/checkValue";
-import { date } from "yup";
-import { setForApproval } from "../../../services/server/slice/modalSlice";
+import AppTextBox from "../../custom/AppTextBox";
+import Autocomplete from "../../custom/AutoComplete";
 
 export const OrderingFields = ({ control, errors, watch, setValue }) => {
   const dispatch = useDispatch();
@@ -91,6 +85,7 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
       isActive: true,
       search: searchValue,
       PageSize: 100,
+      TDOId: watch("tdo")?.id,
     });
   }, 500);
 
@@ -149,11 +144,11 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
         }
         getOptionLabel={(option) => {
           const optName =
-            approveOrdering || viewOrdering || serveOrdering
+            viewOrdering || serveOrdering
               ? option?.name
               : option?.charging_name;
           const optCode =
-            approveOrdering || viewOrdering || serveOrdering
+            viewOrdering || serveOrdering
               ? option?.code
               : option?.charging_code;
 
@@ -200,7 +195,8 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
         control={control}
         name={"customer"}
         options={
-          customerData?.filter((cust) => cust?.tdoId === watch("tdo")?.id) || []
+          customerData
+          // ?.filter((cust) => cust?.tdoId === watch("tdo")?.id) || []
         }
         getOptionDisabled={(option) => {
           if (!option) return "";
@@ -213,17 +209,19 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
             remainingCredits: c,
             remainingDays: d,
             creditLimit,
-            remainigDayAllowance,
+            remainingDayAllowance,
             remainingDayLimit,
             remainingCreditLimit,
             remainingCreditAllowance,
           } = option || {};
 
+          console.log(remainingDayAllowance);
+
           if (isCOD) {
             statusText = false;
           } else if (creditType === "Credit - Days") {
             statusText =
-              d <= 0 && remainigDayAllowance <= 0 && remainingDayLimit <= 0
+              d <= 0 && remainingDayAllowance <= 0 && remainingDayLimit <= 0
                 ? true
                 : false;
           } else if (
@@ -236,7 +234,7 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
                 remainingCreditAllowance <= 0) ||
               (creditType === "Regular Credit" &&
                 d <= 0 &&
-                remainigDayAllowance <= 0 &&
+                remainingDayAllowance <= 0 &&
                 remainingDayLimit <= 0);
             statusText = limitReached ? true : false;
           }
@@ -253,18 +251,20 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
             remainingCredits: c,
             remainingDays: d,
             creditLimit,
-            remainigDayAllowance,
+            remainingDayAllowance,
             remainingDayLimit,
             remainingCreditLimit,
             remainingCreditAllowance,
           } = option || {};
           let statusText = "";
 
+          console.log(d)
+
           if (isCOD) {
             statusText = "COD";
           } else if (creditType === "Credit - Days") {
             statusText =
-              d <= 0 && remainigDayAllowance <= 0 && remainingDayLimit <= 0
+              d <= 0 && remainingDayAllowance <= 0 && remainingDayLimit <= 0
                 ? "Limit Reached"
                 : `${d} day(s) left`;
           } else if (
@@ -277,7 +277,7 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
                 remainingCreditAllowance <= 0) ||
               (creditType === "Regular Credit" &&
                 d <= 0 &&
-                remainigDayAllowance <= 0 &&
+                remainingDayAllowance <= 0 &&
                 remainingDayLimit <= 0);
             statusText = limitReached
               ? "Limit Reached"

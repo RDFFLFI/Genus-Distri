@@ -1,44 +1,46 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
 import LibraryAddOutlinedIcon from "@mui/icons-material/LibraryAddOutlined";
 
+import GetAppIcon from "@mui/icons-material/GetApp";
+import BreadCrumbs from "../../components/custom/BreadCrumbs";
 import MobileLoading from "../../components/custom/MobileLoading";
 import NoDataFound from "../../components/custom/NoDataFound";
 import TableGrid from "../../components/custom/TableGrid";
-import BreadCrumbs from "../../components/custom/BreadCrumbs";
 
+import AppPrompt from "../../components/custom/AppPrompt";
+import CustomPagination from "../../components/custom/CustomPagination";
+import MenuPopper from "../../components/custom/MenuPopper";
+import OrderStatusChanger from "../../components/custom/OrderStatusChanger";
+import OrderingModal from "../../components/modal/OrderingModal";
 import "../../components/styles/MasterList.scss";
 import {
-  useLazyUmdQuery,
-  useOrderQuery,
+  useLazyOrderQuery,
+  useOrderQuery
 } from "../../services/server/api/orderingAPI";
-import AppSearch from "../../components/custom/AppSearch";
-import useParamsHookTransaction from "../../services/hooks/useParamsHookTransaction";
-import OrderStatusChanger from "../../components/custom/OrderStatusChanger";
 import {
   setCreateOrdering,
   setOrdering,
   setPoOrder,
   setPrintableModal,
-  setUpdateOrdering,
-  setViewOrdering,
+  setUpdateOrdering
 } from "../../services/server/slice/modalSlice";
-import OrderingModal from "../../components/modal/OrderingModal";
-import CustomPagination from "../../components/custom/CustomPagination";
-import MenuPopper from "../../components/custom/MenuPopper";
 import {
   resetPrompt,
-  setArchive,
-  setViewRemarks,
+  setViewRemarks
 } from "../../services/server/slice/promptSlice";
-import AppPrompt from "../../components/custom/AppPrompt";
 
+import { enqueueSnackbar } from "notistack";
 import warning from "../../assets/svg/warning.svg";
-import CreateOrderPrompt from "../../components/custom/CreateOrderPrompt";
-import TransactionPrint from "../../components/custom/TransactionPrint";
+import AppDateFilter from "../../components/custom/AppDateFilter";
+import AppSearch from "../../components/custom/AppSearch";
 import MenuOptions from "../../components/custom/MenuOptions";
+import TransactionPrint from "../../components/custom/TransactionPrint";
+import { exportHeader } from "../../services/constant/systemConstants";
+import { exportExcel } from "../../services/functions/reusableFunctions";
+import useParamsHookTransaction from "../../services/hooks/useParamsHookTransaction";
 
 const Ordering = () => {
   const dispatch = useDispatch();
@@ -46,8 +48,10 @@ const Ordering = () => {
   const [anchorEl, setAnchorEl] = useState(null);
   const [anchorE2, setAnchorE2] = useState(null);
 
+  const filter = useSelector((state) => state.prompt.filter);
   const viewRemarks = useSelector((state) => state.prompt.viewRemarks);
   const ordering = useSelector((state) => state.modal.ordering);
+
 
   const {
     params,
@@ -56,48 +60,58 @@ const Ordering = () => {
     onSelectPage,
     onRowChange,
     onSearchData,
+    onFilterChange,
+    onReset
   } = useParamsHookTransaction();
+
+  console.log(params)
 
   const { data, isLoading, isFetching, isError, isSuccess } =
     useOrderQuery(params);
+
+  const [getOrder, { isLoading: loadingExport }] = useLazyOrderQuery();
 
   const header = [
     { value: "pending", label: "Pending" },
     { value: "approved", label: "Ready for Consolidation" },
     { value: "all", label: "History" },
   ];
-
   const tableHeader = [
     {
       name: "Mir",
       value: "id",
     },
-    // {
-    //   name: "Order no.",
-    //   value: "order_no",
-    // },
     {
       name: "Requestor",
       value: "requestor",
       child: "name",
       type: "parent",
     },
-
     {
       name: "Customer",
       value: "customer",
       child: "name",
       type: "parent",
     },
-
     {
       name: "Status",
       type: "umdStatus",
       value: "status",
     },
+
+    ...(params.status === "all"
+      ? [
+        {
+          name: "Reason",
+          type: "text",
+          value: "reason",
+        },
+      ]
+      : []),
+
     {
       name: "Date ordered",
-      value: "date_orderd",
+      value: "date_ordered",
       type: "date",
     },
     {
@@ -106,6 +120,31 @@ const Ordering = () => {
       type: "date",
     },
   ];
+
+
+
+  const handleExport = async () => {
+    try {
+      const res = await getOrder({
+        status: params?.status,
+        pagination: "none",
+        ...(filter ?? { search: "" }),
+      }).unwrap();
+
+      console.log('test')
+
+      await exportExcel(
+        res?.result,
+        exportHeader,
+        header?.find((h) => params?.status === h?.value)?.label,
+      );
+    } catch (error) {
+      console.log(error)
+      enqueueSnackbar("Something went wrong while exporting data", {
+        variant: "error",
+      });
+    }
+  };
 
   return (
     <Box
@@ -162,7 +201,14 @@ const Ordering = () => {
           onStatusChange={onStatusChange}
           header={header}
         />
-        <AppSearch onSearch={onSearchData} />
+        <Stack flexDirection={"row"} gap={1}>
+          <AppDateFilter
+            onSearch={onSearchData}
+            resetFilter={onReset}
+            onFilterChange={onFilterChange}
+          />
+          <AppSearch onSearch={onSearchData} />
+        </Stack>
       </Stack>
 
       {isFetching ? (
@@ -175,33 +221,47 @@ const Ordering = () => {
           items={data?.result}
           {...(params?.status === "pending"
             ? {
-                onSelect: (e, i) => {
-                  dispatch(setOrdering(i));
+              onSelect: (e, i) => {
+                dispatch(setOrdering(i));
 
-                  if (i?.status?.toLowerCase() === "return") {
-                    dispatch(setViewRemarks(true));
-                  } else {
-                    i?.order_type === "BATCHING" && dispatch(setPoOrder(true));
-
-                    console.log(i);
-                    setAnchorEl({
-                      mouseX: e.clientX,
-                      mouseY: e.clientY,
-                    });
-                  }
-                },
-              }
-            : {
-                onSelect: (e, i) => {
-                  dispatch(setOrdering(i));
+                if (i?.status?.toLowerCase() === "return") {
+                  dispatch(setViewRemarks(true));
+                } else {
                   i?.order_type === "BATCHING" && dispatch(setPoOrder(true));
 
-                  params?.status === "approved"
-                    ? dispatch(setUpdateOrdering(true))
-                    : dispatch(setPrintableModal(true));
-                },
-              })}
+                  console.log(i);
+                  setAnchorEl({
+                    mouseX: e.clientX,
+                    mouseY: e.clientY,
+                  });
+                }
+              },
+            }
+            : {
+              onSelect: (e, i) => {
+                dispatch(setOrdering(i));
+                i?.order_type === "BATCHING" && dispatch(setPoOrder(true));
+
+                params?.status === "approved"
+                  ? dispatch(setUpdateOrdering(true))
+                  : dispatch(setPrintableModal(true));
+              },
+            })}
         />
+      )}
+      {isSuccess && params.status === "all" && (
+        <Stack flexDirection={"row"} alignItems={"flex-start"} pt={1} gap={1}>
+          <Button
+            loading={loadingExport}
+            onClick={() => handleExport()}
+            variant="contained"
+            startIcon={<GetAppIcon />}
+            color="success"
+            size="small"
+          >
+            Export
+          </Button>
+        </Stack>
       )}
 
       {isSuccess && (

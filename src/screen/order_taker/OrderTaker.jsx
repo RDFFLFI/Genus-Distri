@@ -1,41 +1,37 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
+import GetAppIcon from "@mui/icons-material/GetApp";
+import BreadCrumbs from "../../components/custom/BreadCrumbs";
 import MobileLoading from "../../components/custom/MobileLoading";
 import NoDataFound from "../../components/custom/NoDataFound";
 import TableGrid from "../../components/custom/TableGrid";
-import BreadCrumbs from "../../components/custom/BreadCrumbs";
-import GetAppIcon from "@mui/icons-material/GetApp";
 
-import "../../components/styles/MasterList.scss";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
+import LocalPrintshopOutlinedIcon from "@mui/icons-material/LocalPrintshopOutlined";
+import { enqueueSnackbar } from "notistack";
+import AppDateFilter from "../../components/custom/AppDateFilter";
 import AppSearch from "../../components/custom/AppSearch";
-import OrderStatusChanger from "../../components/custom/OrderStatusChanger";
-import {
-  setOrdering,
-  setPrintableModal,
-  setServeOrdering,
-  setViewOrdering,
-} from "../../services/server/slice/modalSlice";
-import OrderingModal from "../../components/modal/OrderingModal";
 import CustomPagination from "../../components/custom/CustomPagination";
+import OrderStatusChanger from "../../components/custom/OrderStatusChanger";
+import TransactionPrint from "../../components/custom/TransactionPrint";
+import "../../components/styles/MasterList.scss";
+import { exportHeader } from "../../services/constant/systemConstants";
+import { exportExcel } from "../../services/functions/reusableFunctions";
+import useParamsHookOrderTaker from "../../services/hooks/useParamsHookOrderTaker";
 import {
   useLazyOrderTakerQuery,
   useOrderTakerQuery,
   useServeOrderMutation,
 } from "../../services/server/api/orderTakerAPI";
-import useParamsHookOrderTaker from "../../services/hooks/useParamsHookOrderTaker";
-import TransactionPrint from "../../components/custom/TransactionPrint";
-import { exportExcel } from "../../services/functions/reusableFunctions";
-import { exportHeader } from "../../services/constant/systemConstants";
-import { enqueueSnackbar } from "notistack";
-import AppDateFilter from "../../components/custom/AppDateFilter";
-import ClearOutlinedIcon from "@mui/icons-material/ClearOutlined";
-import LocalPrintshopOutlinedIcon from "@mui/icons-material/LocalPrintshopOutlined";
-import DoneAllIcon from "@mui/icons-material/DoneAll";
 import {
-  resetPrompt,
-  setOrders,
+  setOrdering,
+  setPrintableModal,
+  setServeOrdering
+} from "../../services/server/slice/modalSlice";
+import {
+  resetPrompt
 } from "../../services/server/slice/promptSlice";
 
 const OrderTaker = () => {
@@ -62,6 +58,7 @@ const OrderTaker = () => {
     useOrderTakerQuery(params);
 
   const [getOrder, { isLoading: loadingExport }] = useLazyOrderTakerQuery();
+  const [serveOrder, { isLoading: loadingServe }] = useServeOrderMutation();
 
   const header = [
     { value: "regular", label: "Regular" },
@@ -127,7 +124,7 @@ const OrderTaker = () => {
 
     try {
       await serveOrder(payload).unwrap();
-      enqueueSnackbar("Order consolidated succesfully!", {
+      enqueueSnackbar("Order consolidated successfully!", {
         variant: "success",
       });
       dispatch(orderingAPI.util.invalidateTags(["Order"]));
@@ -244,7 +241,6 @@ const OrderTaker = () => {
             (params?.status === "consolidated" ||
               params?.status === "consolidated_po") && (
               <Button
-                loading={loadingExport}
                 onClick={() => dispatch(setPrintableModal(true))}
                 variant="contained"
                 startIcon={<LocalPrintshopOutlinedIcon />}

@@ -120,6 +120,18 @@ const exportHeader = [
     type: "date",
   },
   {
+    name: "Time of Order",
+    value: "date_ordered",
+    source: "transaction",
+    type: "time",
+  },
+  {
+    name: "Date Needed",
+    value: "date_needed",
+    source: "transaction",
+    type: "date",
+  },
+  {
     name: "Date Approved",
     value: "date_approved",
     source: "transaction",
@@ -142,7 +154,7 @@ const exportHeader = [
   // },
   {
     name: "Customer Name",
-    value: "customer_charging_name",
+    value: "customer_name",
     source: "transaction",
   },
   {
@@ -217,4 +229,120 @@ const exportHeader = [
   },
 ];
 
-export { systemName, systemVariant, userRoles, exportHeader };
+const exportMirHeader = [
+  {
+    name: "MIR ID",
+    value: "id",
+    source: "transaction",
+  },
+  // {
+  //   name: "Order No.",
+  //   value: "order_no",
+  //   source: "transaction",
+  // },
+  {
+    name: "Date Ordered",
+    value: "date_ordered",
+    source: "transaction",
+    type: "date",
+  },
+  {
+    name: "Date Approved",
+    value: "date_approved",
+    source: "transaction",
+    type: "date",
+  },
+  {
+    name: "Requestor",
+    value: "requestor_name",
+    source: "transaction",
+  },
+  // {
+  //   name: "Approver",
+  //   value: "approver_name",
+  //   source: "transaction",
+  // },
+  // {
+  //   name: "Customer Code",
+  //   value: "customer_charging_code",
+  //   source: "transaction",
+  // },
+  {
+    name: "Customer Name",
+    value: "customer_name",
+    source: "transaction",
+  },
+  {
+    name: "Charging Code",
+    value: "charging_code",
+    source: "transaction",
+  },
+  {
+    name: "Charging Name",
+    value: "charging_name",
+    source: "transaction",
+  },
+  {
+    name: "Material Code",
+    value: "material_code",
+    source: "order",
+  },
+  {
+    name: "Material Name",
+    value: "material_name",
+    source: "order",
+  },
+  {
+    name: "Asset Code",
+    value: "asset_tag",
+    source: "order",
+  },
+  {
+    name: "Category",
+    value: "category_name",
+    source: "order",
+  },
+  {
+    name: "Uom",
+    value: "uom_code",
+    source: "order",
+  },
+  {
+    name: "Quantity",
+    value: "quantity",
+    source: "order",
+  },
+  {
+    name: "Number Served",
+    value: "quantity_serve",
+    source: "order",
+  },
+  {
+    name: "CIP",
+    value: "cip_no",
+    source: "transaction",
+  },
+  {
+    name: "Helpdesk No.",
+    value: "helpdesk_no",
+    source: "transaction",
+  },
+  {
+    name: "Remarks",
+    value: "remarks",
+    source: "order",
+  },
+  {
+    name: "Rush",
+    value: "rush",
+    source: "transaction",
+  },
+  {
+    name: "Status",
+    value: "status",
+    source: "transaction",
+  },
+];
+
+export { exportHeader, exportMirHeader, systemName, systemVariant, userRoles };
+

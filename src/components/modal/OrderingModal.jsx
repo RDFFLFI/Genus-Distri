@@ -1,38 +1,33 @@
 import {
   Button,
   Dialog,
-  DialogContent,
-  Stack,
-  Typography,
-  TextField as MuiTextField,
-  IconButton,
-  Divider,
-  Box,
-  Chip,
   DialogActions,
+  DialogContent,
   DialogTitle,
+  Divider,
+  IconButton,
+  Stack,
+  Typography
 } from "@mui/material";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   resetModal,
   setForApproval,
-  setHasRun,
-  setSelectedIndex,
+  setHasRun
 } from "../../services/server/slice/modalSlice";
-import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
 
-import "../styles/ChangePassword.scss";
-import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
+import { useFieldArray, useForm } from "react-hook-form";
 import orderingSchema from "../schema/orderingSchema";
+import "../styles/ChangePassword.scss";
 
+import CloseIcon from "@mui/icons-material/Close";
+import DeleteForeverOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
 import RemoveCircleOutlineOutlinedIcon from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import ShoppingCartCheckoutOutlinedIcon from "@mui/icons-material/ShoppingCartCheckoutOutlined";
 import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
 import UpdateOutlinedIcon from "@mui/icons-material/UpdateOutlined";
-import DeleteForeverOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
-import CloseIcon from "@mui/icons-material/Close";
 
 import { decodeUser, getCustomer } from "../../services/functions/saveUser";
 
@@ -47,6 +42,10 @@ import {
 
 import { enqueueSnackbar } from "notistack";
 import {
+  useLazyOneChargingQuery,
+  useOneChargingQuery,
+} from "../../services/server/api/oneChargingAPI";
+import {
   setApprove,
   setArchive,
   setCreate,
@@ -56,34 +55,30 @@ import {
   setServe,
   setUpdate,
 } from "../../services/server/slice/promptSlice";
-import CreateOrderPrompt from "../custom/CreateOrderPrompt";
 import {
   clearCustomerData,
   setChargingData,
   setProductData,
 } from "../../services/server/slice/valuesSlice";
-import {
-  useLazyOneChargingQuery,
-  useOneChargingQuery,
-} from "../../services/server/api/oneChargingAPI";
+import CreateOrderPrompt from "../custom/CreateOrderPrompt";
 
 import warningImg from "../../assets/svg/warning.svg";
-import AppPrompt from "../custom/AppPrompt";
 import {
   resetPrompt,
   setWarning,
 } from "../../services/server/slice/promptSlice";
+import AppPrompt from "../custom/AppPrompt";
 
+import { canUpdateOrder } from "../../services/constant/checkValue";
 import { FetchDataFn } from "../../services/functions/FetchDataFn";
 import {
   useLazyCustomerQuery,
   useLazyProductQuery,
   useLazyTdoQuery,
 } from "../../services/server/api/arcana/arcanaAPI";
+import MobileLoading from "../custom/MobileLoading";
 import { OrderingFields } from "../pages/order/OrderingFields";
 import OrderingProducts from "../pages/order/OrderingProducts";
-import MobileLoading from "../custom/MobileLoading";
-import { canUpdateOrder } from "../../services/constant/checkValue";
 
 const OrderingModal = () => {
   const dispatch = useDispatch();
@@ -169,20 +164,22 @@ const OrderingModal = () => {
     },
   });
 
+  console.log(watch())
   const { fields } = useFieldArray({
     control,
     name: "order",
   });
 
   const submitHandler = async (submitData) => {
+    console.log(submitData)
     const items = {
       ...submitData,
       order_type: poOrder ? "BATCHING" : "REGULAR",
       charging: approveOrdering
         ? submitData?.charging
         : chargingData?.find(
-            (charge) => charge?.code === submitData?.charging?.charging_code,
-          ),
+          (charge) => charge?.code === submitData?.charging?.charging_code,
+        ),
     };
 
     const payload = {
@@ -191,6 +188,8 @@ const OrderingModal = () => {
       }),
       id: ordering !== null ? ordering?.id : null,
     };
+
+    console.log(payload)
 
     dispatch(setPayloadData(payload));
     createOrdering && dispatch(setCreate(true));
@@ -376,6 +375,7 @@ const OrderingModal = () => {
 
   useEffect(() => {
     if (customers?.length === 1 && !hasRun && createOrdering) {
+      console.log(customers)
       setValue("charging", customers[0]);
 
       getCharging({
@@ -397,7 +397,7 @@ const OrderingModal = () => {
     try {
       const res = await getTdo({
         isActive: true,
-        search: user?.tdo_name,
+        ...(user?.tdo_name && { search: user?.tdo_name }),
       }).unwrap();
     } catch (error) {
       enqueueSnackbar("Failed to establish a connection to Arcana.", {
@@ -424,16 +424,20 @@ const OrderingModal = () => {
       return sum + itemPrice * itemQty;
     }, 0);
 
+    console.log(total, "TOTAL")
+
     const {
       creditType,
       remainingCredits: c,
       remainingDays: d,
       creditLimit,
-      remainigDayAllowance,
+      remainingDayAllowance,
       remainingDayLimit,
       remainingCreditLimit,
       remainingCreditAllowance,
     } = watch("customer") || {};
+
+    console.log(watch("customer"))
 
     const isCOD = watch("customer")?.creditType === null;
     if (isCOD) {
@@ -441,7 +445,8 @@ const OrderingModal = () => {
     } else if (creditType === "Credit - Days") {
       dispatch(
         setForApproval(
-          d <= 0 && remainigDayAllowance <= 0 && remainingDayLimit <= 0
+          d <= 0 && remainingDayAllowance <= 0
+            // && remainingDayLimit <= 0
             ? true
             : false,
         ),
@@ -453,12 +458,13 @@ const OrderingModal = () => {
       dispatch(
         setForApproval(
           (c <= 0 &&
-            remainingCreditLimit <= 0 &&
+            // remainingCreditLimit <= 0 &&
             remainingCreditAllowance <= 0) ||
             (creditType === "Regular Credit" &&
               d <= 0 &&
-              remainigDayAllowance <= 0 &&
-              remainingDayLimit <= 0) ||
+              remainingDayAllowance <= 0
+              // && remainingDayLimit <= 0
+            ) ||
             total > c
             ? true
             : false,

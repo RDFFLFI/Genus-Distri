@@ -1,8 +1,6 @@
 import {
   Checkbox,
   Chip,
-  FormControl,
-  FormControlLabel,
   IconButton,
   Stack,
   Table,
@@ -11,10 +9,10 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
+  Typography
 } from "@mui/material";
-import moment from "moment";
 import dayjs from "dayjs";
+import moment from "moment";
 // import "../styles/TableGrid.scss";
 
 import InsertLinkOutlinedIcon from "@mui/icons-material/InsertLinkOutlined";
@@ -133,6 +131,11 @@ const TableGrid = ({
 
                       {head?.type === undefined && (
                         <Typography>{i[head?.value]}</Typography>
+                      )}
+
+                      {head?.type === "text" && (
+                        <Typography>{i[head?.value]}</Typography>
+
                       )}
 
                       {head?.type === "index" && (

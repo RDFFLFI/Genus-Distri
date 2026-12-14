@@ -8,32 +8,30 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import React, { useRef } from "react";
+import { useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import {
-  resetModal,
-  setViewBatch,
-} from "../../services/server/slice/modalSlice";
 import { useReactToPrint } from "react-to-print";
 import logoRdf from "../../assets/logoRdf.png";
+import {
+  resetModal
+} from "../../services/server/slice/modalSlice";
 
-import LocalPrintshopOutlinedIcon from "@mui/icons-material/LocalPrintshopOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import LocalPrintshopOutlinedIcon from "@mui/icons-material/LocalPrintshopOutlined";
 
-import TableGrid from "./TableGrid";
 import dayjs from "dayjs";
+import { enqueueSnackbar } from "notistack";
+import { singleError } from "../../services/functions/errorResponse";
+import {
+  orderingAPI
+} from "../../services/server/api/orderingAPI";
 import {
   usePrintOrderMutation,
   useServeOrderMutation,
 } from "../../services/server/api/orderTakerAPI";
-import { enqueueSnackbar } from "notistack";
 import { resetPrompt } from "../../services/server/slice/promptSlice";
-import { singleError } from "../../services/functions/errorResponse";
-import {
-  orderingAPI,
-  useLazyUmdQuery,
-} from "../../services/server/api/orderingAPI";
 import BatchOrders from "./BatchOrders";
+import TableGrid from "./TableGrid";
 
 const TransactionPrint = () => {
   const dispatch = useDispatch();
@@ -55,6 +53,8 @@ const TransactionPrint = () => {
         quantity_serve: umdMatch ? umdMatch.served : 0,
         remaining: umdMatch ? umdMatch.remaining : orders.quantity,
         move_order_date: umdMatch ? umdMatch.move_order_date : null,
+        // regular_discount: `${ordering?.customer?.discount_reg * 100}%`,
+        // special_discount: `${ordering?.customer?.discount_special * 100}%`
       };
     }),
   };
@@ -73,6 +73,7 @@ const TransactionPrint = () => {
         { value: "uom", child: "code", orderBy: 3 },
       ],
     },
+    { name: "Selling Price", value: "selling_price" },
     { name: "Qty. Ordered", value: "quantity" },
     ...(ordering?.order_type === "BATCHING"
       ? [{ name: "Qty. Delivered", value: "quantity_serve" }]
@@ -82,7 +83,8 @@ const TransactionPrint = () => {
       : []),
 
     { name: "Actual Qty.", value: "" },
-
+    // { name: "Regular Discount", value: "regular_discount" },
+    // { name: "Special Discount", value: "special_discount" },
     { name: "Remarks", value: "remarks" },
   ];
 
@@ -96,7 +98,7 @@ const TransactionPrint = () => {
 
     try {
       await serveOrder(payload).unwrap();
-      enqueueSnackbar("Order consolidated succesfully!", {
+      enqueueSnackbar("Order consolidated successfully!", {
         variant: "success",
       });
       dispatch(orderingAPI.util.invalidateTags(["Order"]));
@@ -112,7 +114,7 @@ const TransactionPrint = () => {
 
     try {
       await printOrder(payload).unwrap();
-    } catch (error) {}
+    } catch (error) { }
     dispatch(resetModal());
     dispatch(resetPrompt());
   };
@@ -122,7 +124,7 @@ const TransactionPrint = () => {
 
     try {
       await printOrder(payload).unwrap();
-    } catch (error) {}
+    } catch (error) { }
     dispatch(resetModal());
     dispatch(resetPrompt());
   };
@@ -194,7 +196,7 @@ const TransactionPrint = () => {
             </Stack>
           </Stack>
           <Stack flexDirection={"row"} justifyContent={"space-between"} mb={2}>
-            <Stack gap={0.3}>
+            <Stack gap={0.3} width={"25%"}>
               <Stack flexDirection={"row"} gap={0.5}>
                 <Typography
                   fontSize={"12px"}
@@ -245,7 +247,43 @@ const TransactionPrint = () => {
                   {ordering?.status?.toLowerCase()}
                 </Typography>
               </Stack>
+              <Stack flexDirection={"row"} gap={0.5} alignItems={"center"}>
+                <Typography fontSize={"12px"} fontWeight={700}>
+                  Reason:
+                </Typography>
+                <Typography
+                  fontSize={"12px"}
+                // sx={{
+                //   color:
+                //     {
+                //       approved: "#065F46",
+                //       consolidated: "#065F46",
+                //       served: "#1E40AF",
+                //     }[ordering?.status?.toLowerCase()] || "#A0A0A0",
+                //   textTransform: "capitalize",
+                // }}
+                >
+                  {ordering?.reason?.toLowerCase()}
+                </Typography>
+              </Stack>
+              <Stack flexDirection="row" gap={0.5} alignItems="center">
+                <Typography fontSize="12px" fontWeight={700}>
+                  Discount:
+                </Typography>
 
+                <Typography fontSize="12px">
+                  {((ordering?.customer?.discount_reg ?? 0) * 100).toFixed(2)}%
+                </Typography>
+              </Stack>
+              <Stack flexDirection="row" gap={0.5} alignItems="center">
+                <Typography fontSize="12px" fontWeight={700}>
+                  Special Discount:
+                </Typography>
+
+                <Typography fontSize="12px">
+                  {((ordering?.customer?.discount_special ?? 0) * 100).toFixed(2)}%
+                </Typography>
+              </Stack>
               <Stack>
                 <Typography
                   fontSize={"12px"}
@@ -270,6 +308,7 @@ const TransactionPrint = () => {
             </Stack>
             <Stack
               bgcolor={"#F4F6F8"}
+              flex={1}
               flexDirection={"row"}
               gap={1}
               padding={1}
@@ -352,6 +391,7 @@ const TransactionPrint = () => {
                   { value: "uom", child: "code", orderBy: 3 },
                 ],
               },
+              { name: "Selling Price", value: "selling_price" },
 
               { name: "Qty. Ordered", value: "quantity" },
               ...(order?.order_type === "BATCHING"
@@ -362,7 +402,6 @@ const TransactionPrint = () => {
                 : []),
 
               { name: "Actual Qty.", value: "" },
-
               { name: "Remarks", value: "remarks" },
             ];
 

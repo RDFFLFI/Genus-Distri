@@ -1,26 +1,23 @@
+import RemoveCircleOutlineOutlinedIcon from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import {
-  Stack,
-  Typography,
-  TextField as MuiTextField,
+  Button,
   Divider,
   IconButton,
-  Button,
-  Box,
+  TextField as MuiTextField,
+  Stack,
+  Typography
 } from "@mui/material";
-import React, { useEffect, useState } from "react";
-import Autocomplete from "../../custom/AutoComplete";
+import { enqueueSnackbar } from "notistack";
+import { useEffect, useState } from "react";
+import { useFieldArray } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
-import { useLazyProductQuery } from "../../../services/server/api/arcana/arcanaAPI";
-import { useDebounceCallback } from "../../../services/hooks/useDebounceCallBack";
-import AppTextBox from "../../custom/AppTextBox";
 import {
   setForApproval,
   setSelectedIndex,
 } from "../../../services/server/slice/modalSlice";
+import AppTextBox from "../../custom/AppTextBox";
+import Autocomplete from "../../custom/AutoComplete";
 import EnterRemarks from "../../custom/EnterRemarks";
-import RemoveCircleOutlineOutlinedIcon from "@mui/icons-material/RemoveCircleOutlineOutlined";
-import { useFieldArray } from "react-hook-form";
-import { enqueueSnackbar } from "notistack";
 
 const OrderingProducts = ({ watch, control, errors, setValue }) => {
   const dispatch = useDispatch();
@@ -95,30 +92,45 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
     customer?.remainingCredits <= 0 &&
     customer?.remainingCreditAllowance <= 0 &&
     customer?.remainingCreditLimit <= 0;
-  const isDaysExceeded = hasDaysLimit && customer?.hasRemainingDays === false;
-  const canOrder = isCOD ? true : !(isAmountExceeded || isDaysExceeded);
+  const isDaysExceeded = hasDaysLimit && customer?.hasRemainingDays === false && customer?.remainingDayLimit <= 0 && customer?.remainingDayAllowance <= 0;
+  const hasWithholdingAllowable =
+    customer?.clientTransactions?.some(
+      (transaction) =>
+        transaction.remainingBalance <= transaction.totalAmountDue * 0.01
+    ) ?? false;
+  const canOrder =
+    isCOD ||
+    (!isAmountExceeded && (!isDaysExceeded || hasWithholdingAllowable));
+  console.log((!isAmountExceeded && (!isDaysExceeded || hasWithholdingAllowable)), customer?.branchName)
 
   const handleItemForApproval = () => {
     const discountPercentage =
       Number(String(watch("reg_discount") || "0").replace(/%/g, "")) +
       Number(String(watch("sp_discount") || "0").replace(/%/g, ""));
 
+    console.log(watch("order"))
     const total = watch("order")?.reduce((sum, item, idx) => {
       const itemPrice = Number(String(item?.price || "0").replace(/,/g, ""));
       const itemQty = Number(String(item?.quantity || "0").replace(/,/g, ""));
-      return sum + itemPrice * itemQty;
+      return sum + (itemPrice * itemQty);
     }, 0);
+
+    const discountAmount = total * (discountPercentage / 100)
+
+    const totalCalculated = total - discountAmount
+
 
     const {
       creditType,
       remainingCredits: c,
       remainingDays: d,
       creditLimit,
-      remainigDayAllowance,
+      remainingDayAllowance,
       remainingDayLimit,
       remainingCreditLimit,
       remainingCreditAllowance,
     } = watch("customer") || {};
+
 
     const isCOD = watch("customer")?.creditType === null;
     if (isCOD) {
@@ -126,7 +138,7 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
     } else if (creditType === "Credit - Days") {
       dispatch(
         setForApproval(
-          d <= 0 && remainigDayAllowance <= 0 && remainingDayLimit <= 0
+          d <= 0 && remainingDayAllowance <= 0 && remainingDayLimit <= 0
             ? true
             : false,
         ),
@@ -142,9 +154,9 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
             remainingCreditAllowance <= 0) ||
             (creditType === "Regular Credit" &&
               d <= 0 &&
-              remainigDayAllowance <= 0 &&
+              remainingDayAllowance <= 0 &&
               remainingDayLimit <= 0) ||
-            total > c
+            totalCalculated > (c + remainingCreditAllowance)
             ? true
             : false,
         ),
@@ -175,6 +187,10 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                 alignItems={"center"}
                 justifyContent={"space-between"}
               >
+                <h1 style={{
+                  fontSize: 12,
+                  padding: 5
+                }}>{index + 1}.</h1>
                 <Autocomplete
                   fullWidth
                   disabled={
@@ -288,16 +304,21 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                     const isCOD = customer?.terms === "COD";
                     const hasAmountLimit = customer?.creditLimit != null;
 
+                    // Compare the net (after-discount) amount, same as handleItemForApproval
+                    const projectedNetAmount =
+                      projectedTotalAmount * (1 - discountPercentage / 100);
+
                     if (
                       !isCOD &&
                       hasAmountLimit &&
-                      projectedTotalAmount >
-                        customer?.remainingCredits +
-                          customer?.remainingCreditAllowance +
-                          customer?.remainingCreditLimit
+                      projectedNetAmount >
+                      customer?.remainingCredits +
+                      customer?.remainingCreditAllowance +
+                      customer?.remainingCreditLimit
                     ) {
                       setValue(`order.${index}.quantity`, "");
                       setValue(`order.${index}.selling_price`, "");
+                      handleItemForApproval();
 
                       enqueueSnackbar(
                         `Credit limit reached! Available balance: ₱${(
@@ -375,16 +396,21 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                     const isCOD = customer?.terms === "COD";
                     const hasAmountLimit = customer?.creditLimit != null;
 
+                    // Compare the net (after-discount) amount, same as handleItemForApproval
+                    const projectedNetAmount =
+                      projectedTotalAmount * (1 - discountPercentage / 100);
+
                     if (
                       !isCOD &&
                       hasAmountLimit &&
-                      projectedTotalAmount >
-                        customer?.remainingCredits +
-                          customer?.remainingCreditAllowance +
-                          customer?.remainingCreditLimit
+                      projectedNetAmount >
+                      customer?.remainingCredits +
+                      customer?.remainingCreditAllowance +
+                      customer?.remainingCreditLimit
                     ) {
                       setValue(`order.${index}.quantity`, "");
                       setValue(`order.${index}.selling_price`, "");
+                      handleItemForApproval();
 
                       enqueueSnackbar(
                         `Credit limit reached! Available balance: ₱${(
@@ -493,7 +519,7 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
             </Stack>
           );
         })}
-        {(createOrdering || updateOrdering) && (
+        {((createOrdering || updateOrdering) && fields.length < 15) && (
           <Button
             disabled={
               !canOrder ||

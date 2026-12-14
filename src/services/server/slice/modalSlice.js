@@ -1,5 +1,4 @@
 import { createSlice } from "@reduxjs/toolkit";
-import { set } from "react-hook-form";
 
 const initialState = {
   searchCount: 0,
@@ -48,6 +47,7 @@ const initialState = {
   approveOrdering: false,
   serveOrdering: false,
   printableModal: false,
+  confirmModal: false,
   hasRun: false,
   batchData: [],
 };
@@ -200,6 +200,9 @@ const modalSlice = createSlice({
     setBatchData: (state, action) => {
       state.batchData = action.payload;
     },
+    setConfirmModal: (state, action) => {
+      state.confirmModal = action.payload;
+    },
     resetModal: () => {
       return initialState;
     },
@@ -256,6 +259,7 @@ export const {
   setHasRun,
   setBatchData,
   resetModal,
+  setConfirmModal
 } = modalSlice.actions;
 
 export default modalSlice.reducer;

@@ -1,6 +1,8 @@
 import dayjs from "dayjs";
+import customParseFormat from "dayjs/plugin/customParseFormat";
 import ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
+dayjs.extend(customParseFormat);
 
 export const handleScroll = (e, fn) => {
   const listboxNode = e.currentTarget;
@@ -198,22 +200,30 @@ export const groupByAccountWithScopeOrderArray = (data) => {
 };
 
 export const exportExcel = async (data, exportHeader, filename) => {
-  const checkValue = () => {};
+  const checkValue = () => { };
 
   const file = data.flatMap((transaction) =>
     transaction?.orders?.map((order) => {
       const row = {};
 
+
       exportHeader.forEach((header) => {
         const source = header.source === "transaction" ? transaction : order;
         let value = source?.[header.value] ?? "";
-        if (header.type === "date" && value) {
-          value = dayjs(value).format("YYYY-MM-DD");
+
+        if (value && (header.type === "date" || header.type === "time")) {
+          const parsed = dayjs(value, ["YYYY-MM-DD HH:mm:ss", "YYYY-MM-DDTHH:mm:ss", "YYYY-MM-DD"]);
+          console.log(parsed.format("hh:mm A"), "parsed")
+          if (parsed.isValid()) {
+            value =
+              header.type === "date"
+                ? parsed.format("YYYY-MM-DD")
+                : parsed.format("hh:mm A");
+          }
         }
 
         row[header.name] = value;
       });
-
       return row;
     })
   );

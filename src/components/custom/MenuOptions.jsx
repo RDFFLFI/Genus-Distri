@@ -1,10 +1,10 @@
-import { ListItemIcon, ListItemText, MenuItem, Menu } from "@mui/material";
-import React from "react";
+import { ListItemIcon, ListItemText, Menu, MenuItem } from "@mui/material";
 
 import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import ImportExportOutlinedIcon from "@mui/icons-material/ImportExportOutlined";
 import AddShoppingCartOutlinedIcon from "@mui/icons-material/AddShoppingCartOutlined";
 import FormatListNumberedOutlinedIcon from "@mui/icons-material/FormatListNumberedOutlined";
+import ImportExportOutlinedIcon from "@mui/icons-material/ImportExportOutlined";
+import { useSelector } from "react-redux";
 
 const MenuOptions = ({
   anchorEl,
@@ -15,6 +15,8 @@ const MenuOptions = ({
   poOrderOption,
   ordering = false,
 }) => {
+  const userData = useSelector((state) => state.auth.userData);
+  console.log(userData)
   return (
     <Menu
       open={Boolean(anchorEl)}
@@ -42,7 +44,7 @@ const MenuOptions = ({
           <ListItemText>Import</ListItemText>
         </MenuItem>
       )}
-      {ordering && (
+      {ordering && userData?.order_type?.code !== "HRIS" && (
         <MenuItem onClick={orderOption}>
           <ListItemIcon>
             <AddShoppingCartOutlinedIcon fontSize="small" />

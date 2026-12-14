@@ -5,6 +5,7 @@ export const mapOrderingPayload = (submitData) => {
     // order_no: submitData.order_no,
     rush: submitData.rush,
     reason: submitData.reason,
+    ...(submitData?.order_no && { order_no: submitData.order_no }),
     status: submitData.status,
     date_needed: dayjs(submitData.date_needed).format("YYYY-MM-DD"),
     last_date_delivery: submitData.last_date_delivery
@@ -32,15 +33,15 @@ export const mapOrderingPayload = (submitData) => {
     charging:
       submitData.charging?.charging_id !== undefined
         ? {
-            id: submitData.charging?.charging_id,
-            code: submitData.charging?.charging_code,
-            name: submitData.charging?.charging_name,
-          }
+          id: submitData.charging?.charging_id,
+          code: submitData.charging?.charging_code,
+          name: submitData.charging?.charging_name,
+        }
         : {
-            id: submitData.charging?.sync_id,
-            code: submitData.charging?.code,
-            name: submitData.charging?.name,
-          },
+          id: submitData.charging?.sync_id,
+          code: submitData.charging?.code,
+          name: submitData.charging?.name,
+        },
     company: {
       id: submitData?.charging?.company_id || "",
       code: submitData?.charging?.company_code || "",
@@ -351,6 +352,7 @@ export const mapOrderingData = (
     customer: cust,
     tdo: tdoInfo,
     date_needed: dayjs(new Date(ordering?.date_needed)),
+    ...(ordering?.order_no && { order_no: ordering?.order_no }),
     ...customerInfo,
     order: ordering?.order?.map((item) => {
       const material = productData?.find(

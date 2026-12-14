@@ -2,25 +2,20 @@ import {
   Box,
   Button,
   IconButton,
-  InputBase,
   Menu,
-  MenuItem,
-  Stack,
-  TextField,
+  Stack
 } from "@mui/material";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
-import FilterListOutlinedIcon from "@mui/icons-material/FilterListOutlined";
-import FilterListOffOutlinedIcon from "@mui/icons-material/FilterListOffOutlined";
-import "../styles/AppSearch.scss";
-import { Controller, set, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
+import FilterListOffOutlinedIcon from "@mui/icons-material/FilterListOffOutlined";
+import FilterListOutlinedIcon from "@mui/icons-material/FilterListOutlined";
 import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
 import dayjs from "dayjs";
-import Autocomplete from "./AutoComplete";
-import { use } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
 import { setFilter } from "../../services/server/slice/promptSlice";
+import "../styles/AppSearch.scss";
 
 const AppDateFilter = ({ resetFilter, onFilterChange }) => {
   const [openPickerFrom, setOpenPickerFrom] = useState(false);
@@ -51,32 +46,18 @@ const AppDateFilter = ({ resetFilter, onFilterChange }) => {
     const date_from = watch("date_from");
     const date_to = watch("date_to");
 
-    if ((date_from !== null, date_to !== null)) {
-      dispatch(
-        setFilter({
-          ...(filter === null ? "" : filter),
-          date_from: dayjs(date_from).format("YYYY-MM-DD"),
-          date_to: dayjs(date_to).format("YYYY-MM-DD"),
-        })
-      );
-      onFilterChange({
-        ...(filter === null ? "" : filter),
+    const updatedFilter = {
+      ...(filter ?? {}),
+      search: status ?? undefined,
+      ...(date_from && date_to && {
         date_from: dayjs(date_from).format("YYYY-MM-DD"),
         date_to: dayjs(date_to).format("YYYY-MM-DD"),
-      });
-    }
+      }),
+    };
 
-    dispatch(
-      setFilter({
-        ...(filter === null ? "" : filter),
-        search: status,
-      })
-    );
-    onFilterChange({
-      ...(filter === null ? "" : filter),
-      search: status,
-    });
-  });
+    dispatch(setFilter(updatedFilter));
+    onFilterChange(updatedFilter);
+  }, [dispatch, filter, onFilterChange, watch]);
 
   return (
     <Box
@@ -119,7 +100,7 @@ const AppDateFilter = ({ resetFilter, onFilterChange }) => {
         }}
       >
         <Stack padding={1} gap={1}>
-          <Autocomplete
+          {/* <Autocomplete
             control={control}
             name={"status"}
             options={["Served", "Approved"]}
@@ -133,7 +114,7 @@ const AppDateFilter = ({ resetFilter, onFilterChange }) => {
                 variant="filled"
               />
             )}
-          />
+          /> */}
           <Controller
             control={control}
             name="date_from"

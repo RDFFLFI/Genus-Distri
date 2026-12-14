@@ -74,9 +74,10 @@ const useParamsHookTransaction = () => {
     }));
   };
 
+
   const onReset = () => {
     setParams(() => ({
-      status: "active",
+      status: params.status,
       page: 1,
       per_page: 10,
       pagination: null,

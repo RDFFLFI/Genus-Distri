@@ -22,16 +22,20 @@ export const filterNavigationByAccess = (navItems, accessPermission) => {
 
 export const getMinDateOffset = (currentDate = new Date()) => {
   const userData = decodeUser();
-  const cutoff = userData?.cut_off?.[0]?.time;
+
+  console.log(userData)
+
+  const orderType = userData?.order_type?.code;
+
+  const cutoff = userData?.cut_off?.find(
+    (item) => item.name === orderType
+  )?.time;
 
   let cutoffTimeInSeconds = 24 * 3600;
 
   if (cutoff) {
-    const [cutoffHour, cutoffMinute, cutoffSecond = 0] = cutoff
-      .split(":")
-      .map(Number);
-
-    cutoffTimeInSeconds = cutoffHour * 3600 + cutoffMinute * 60 + cutoffSecond;
+    const [hour, minute, second = 0] = cutoff.split(":").map(Number);
+    cutoffTimeInSeconds = hour * 3600 + minute * 60 + second;
   }
 
   const currentTimeInSeconds =
@@ -41,29 +45,65 @@ export const getMinDateOffset = (currentDate = new Date()) => {
 
   const isPastCutoff = currentTimeInSeconds >= cutoffTimeInSeconds;
 
+  // HRIS: Today before cutoff, Tomorrow after cutoff
+  if (orderType === "HRIS" || orderType === "FOOD SOLUTIONS") {
+    return isPastCutoff ? 1 : 0;
+  }
+
+
+  // MAIN: +3 before cutoff, +4 after cutoff
+  // if (orderType === "TDO") {
+  //   return isPastCutoff ? 4 : 3;
+  // }
+
+  // Other order types
   return isPastCutoff ? 4 : 3;
 };
+// export const canUpdateOrder = (dateNeeded, currentDate = new Date()) => {
+//   if (!dateNeeded) return false;
+
+//   const userData = decodeUser();
+//   const cutoffStr = userData?.cut_off?.[0]?.time;
+
+//   let cutoffHour = 24;
+//   let cutoffMinute = 0;
+//   let cutoffSecond = 0;
+
+//   if (cutoffStr) {
+//     [cutoffHour, cutoffMinute, cutoffSecond = 0] = cutoffStr
+//       .split(":")
+//       .map(Number);
+//   }
+
+//   const targetDate = new Date(dateNeeded);
+
+//   const updateDeadline = new Date(targetDate);
+//   updateDeadline.setDate(updateDeadline.getDate() - 3);
+//   updateDeadline.setHours(cutoffHour, cutoffMinute, cutoffSecond, 0);
+
+//   return currentDate < updateDeadline;
+// };
+
 
 export const canUpdateOrder = (dateNeeded, currentDate = new Date()) => {
   if (!dateNeeded) return false;
 
   const userData = decodeUser();
-  const cutoffStr = userData?.cut_off?.[0]?.time;
+  const orderType = userData?.order_type?.code;
 
-  let cutoffHour = 24;
-  let cutoffMinute = 0;
-  let cutoffSecond = 0;
+  // same cut-off lookup as getMinDateOffset
+  const cutoffStr = userData?.cut_off?.find((item) => item.name === orderType)?.time;
 
+  let cutoffHour = 24, cutoffMinute = 0, cutoffSecond = 0;
   if (cutoffStr) {
-    [cutoffHour, cutoffMinute, cutoffSecond = 0] = cutoffStr
-      .split(":")
-      .map(Number);
+    [cutoffHour, cutoffMinute, cutoffSecond = 0] = cutoffStr.split(":").map(Number);
   }
 
-  const targetDate = new Date(dateNeeded);
+  // same lead days as getMinDateOffset (before cut-off)
+  const leadDays = orderType === "HRIS" || orderType === "FOOD SOLUTIONS" ? 0 : 3;
 
-  const updateDeadline = new Date(targetDate);
-  updateDeadline.setDate(updateDeadline.getDate() - 3);
+  const updateDeadline = new Date(dateNeeded);
+  updateDeadline.setDate(updateDeadline.getDate() - leadDays);
   updateDeadline.setHours(cutoffHour, cutoffMinute, cutoffSecond, 0);
 
   return currentDate < updateDeadline;
