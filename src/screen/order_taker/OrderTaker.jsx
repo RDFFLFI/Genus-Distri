@@ -1,34 +1,38 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 
+import GetAppIcon from "@mui/icons-material/GetApp";
+import BreadCrumbs from "../../components/custom/BreadCrumbs";
 import MobileLoading from "../../components/custom/MobileLoading";
 import NoDataFound from "../../components/custom/NoDataFound";
 import TableGrid from "../../components/custom/TableGrid";
-import BreadCrumbs from "../../components/custom/BreadCrumbs";
-import GetAppIcon from "@mui/icons-material/GetApp";
 
-import "../../components/styles/MasterList.scss";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
+import LocalPrintshopOutlinedIcon from "@mui/icons-material/LocalPrintshopOutlined";
+import { enqueueSnackbar } from "notistack";
+import AppDateFilter from "../../components/custom/AppDateFilter";
 import AppSearch from "../../components/custom/AppSearch";
-import OrderStatusChanger from "../../components/custom/OrderStatusChanger";
-import {
-  setOrdering,
-  setPrintableModal,
-  setServeOrdering,
-  setViewOrdering,
-} from "../../services/server/slice/modalSlice";
-import OrderingModal from "../../components/modal/OrderingModal";
 import CustomPagination from "../../components/custom/CustomPagination";
+import OrderStatusChanger from "../../components/custom/OrderStatusChanger";
+import TransactionPrint from "../../components/custom/TransactionPrint";
+import "../../components/styles/MasterList.scss";
+import { exportHeader } from "../../services/constant/systemConstants";
+import { exportExcel } from "../../services/functions/reusableFunctions";
+import useParamsHookOrderTaker from "../../services/hooks/useParamsHookOrderTaker";
 import {
   useLazyOrderTakerQuery,
   useOrderTakerQuery,
+  useServeOrderMutation,
 } from "../../services/server/api/orderTakerAPI";
-import useParamsHookOrderTaker from "../../services/hooks/useParamsHookOrderTaker";
-import TransactionPrint from "../../components/custom/TransactionPrint";
-import { exportExcel } from "../../services/functions/reusableFunctions";
-import { exportHeader } from "../../services/constant/systemConstants";
-import { enqueueSnackbar } from "notistack";
-import AppDateFilter from "../../components/custom/AppDateFilter";
+import {
+  setOrdering,
+  setPrintableModal,
+  setServeOrdering
+} from "../../services/server/slice/modalSlice";
+import {
+  resetPrompt
+} from "../../services/server/slice/promptSlice";
 
 const OrderTaker = () => {
   const dispatch = useDispatch();
@@ -37,6 +41,7 @@ const OrderTaker = () => {
   const [anchorE2, setAnchorE2] = useState(null);
 
   const filter = useSelector((state) => state.prompt.filter);
+  const orders = useSelector((state) => state.prompt.orders);
 
   const {
     params,
@@ -53,10 +58,14 @@ const OrderTaker = () => {
     useOrderTakerQuery(params);
 
   const [getOrder, { isLoading: loadingExport }] = useLazyOrderTakerQuery();
+  const [serveOrder, { isLoading: loadingServe }] = useServeOrderMutation();
 
   const header = [
-    { value: "today", label: "Today" },
-    { value: "pending", label: "Pending" },
+    { value: "regular", label: "Regular" },
+    { value: "po", label: "P.O" },
+    { value: "consolidated", label: "Consolidated" },
+    { value: "consolidated_po", label: "Consolidated P.O" },
+
     { value: "history", label: "History" },
   ];
 
@@ -85,7 +94,7 @@ const OrderTaker = () => {
     },
     {
       name: "Status",
-      type: "status",
+      type: "umdStatus",
       value: "status",
     },
     {
@@ -100,6 +109,32 @@ const OrderTaker = () => {
     },
   ];
 
+  if (params.status !== "history") {
+    tableHeader.unshift({
+      name: "",
+      type: "select",
+      value: "status",
+    });
+  }
+
+  const handleServe = async () => {
+    const payload = {
+      id: orders?.map((items) => items?.id),
+    };
+
+    try {
+      await serveOrder(payload).unwrap();
+      enqueueSnackbar("Order consolidated successfully!", {
+        variant: "success",
+      });
+      dispatch(orderingAPI.util.invalidateTags(["Order"]));
+      dispatch(resetModal());
+      dispatch(resetPrompt());
+    } catch (error) {
+      singleError(error, enqueueSnackbar);
+    }
+  };
+
   const handleExport = async () => {
     try {
       const res = await getOrder({
@@ -111,7 +146,7 @@ const OrderTaker = () => {
       await exportExcel(
         res?.result,
         exportHeader,
-        header?.find((h) => params?.status === h?.value)?.label
+        header?.find((h) => params?.status === h?.value)?.label,
       );
     } catch (error) {
       enqueueSnackbar("Something went wrong while exporting data", {
@@ -157,7 +192,10 @@ const OrderTaker = () => {
       >
         <OrderStatusChanger
           params={params}
-          onStatusChange={onStatusChange}
+          onStatusChange={(e) => {
+            dispatch(resetPrompt([]));
+            onStatusChange(e);
+          }}
           header={header}
         />
         <Stack flexDirection={"row"} gap={1}>
@@ -186,13 +224,39 @@ const OrderTaker = () => {
         />
       )}
       {isSuccess && (
-        <Stack alignItems={"flex-start"} pt={1}>
+        <Stack flexDirection={"row"} alignItems={"flex-start"} pt={1} gap={1}>
+          {orders?.length !== 0 && params?.status === "regular" && (
+            <Button
+              loading={loadingServe}
+              onClick={() => handleServe()}
+              variant="contained"
+              startIcon={<DoneAllIcon />}
+              color="secondary"
+              size="small"
+            >
+              Consolidate Selected
+            </Button>
+          )}
+          {orders?.length !== 0 &&
+            (params?.status === "consolidated" ||
+              params?.status === "consolidated_po") && (
+              <Button
+                onClick={() => dispatch(setPrintableModal(true))}
+                variant="contained"
+                startIcon={<LocalPrintshopOutlinedIcon />}
+                color="info"
+                size="small"
+              >
+                Print Selected
+              </Button>
+            )}
           <Button
             loading={loadingExport}
             onClick={() => handleExport()}
             variant="contained"
             startIcon={<GetAppIcon />}
             color="success"
+            size="small"
           >
             Export
           </Button>

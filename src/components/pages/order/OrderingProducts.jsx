@@ -1,23 +1,23 @@
+import RemoveCircleOutlineOutlinedIcon from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import {
-  Stack,
-  Typography,
-  TextField as MuiTextField,
+  Button,
   Divider,
   IconButton,
-  Button,
-  Box,
+  TextField as MuiTextField,
+  Stack,
+  Typography
 } from "@mui/material";
-import React, { useEffect, useState } from "react";
-import Autocomplete from "../../custom/AutoComplete";
-import { useDispatch, useSelector } from "react-redux";
-import { useLazyProductQuery } from "../../../services/server/api/arcana/arcanaAPI";
-import { useDebounceCallback } from "../../../services/hooks/useDebounceCallBack";
-import AppTextBox from "../../custom/AppTextBox";
-import { setSelectedIndex } from "../../../services/server/slice/modalSlice";
-import EnterRemarks from "../../custom/EnterRemarks";
-import RemoveCircleOutlineOutlinedIcon from "@mui/icons-material/RemoveCircleOutlineOutlined";
-import { useFieldArray } from "react-hook-form";
 import { enqueueSnackbar } from "notistack";
+import { useEffect, useState } from "react";
+import { useFieldArray } from "react-hook-form";
+import { useDispatch, useSelector } from "react-redux";
+import {
+  setForApproval,
+  setSelectedIndex,
+} from "../../../services/server/slice/modalSlice";
+import AppTextBox from "../../custom/AppTextBox";
+import Autocomplete from "../../custom/AutoComplete";
+import EnterRemarks from "../../custom/EnterRemarks";
 
 const OrderingProducts = ({ watch, control, errors, setValue }) => {
   const dispatch = useDispatch();
@@ -31,21 +31,10 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
   const viewOrdering = useSelector((state) => state.modal.viewOrdering);
   const productData = useSelector((state) => state.values.productData);
 
-  const { fields, append, remove } = useFieldArray({
+  const { fields, append, remove, replace } = useFieldArray({
     control,
     name: "order",
   });
-
-  const [getProduct, { data: dataCheck, isFetching: fetchingProductArcana }] =
-    useLazyProductQuery();
-
-  const handleSearchArcana = useDebounceCallback((searchValue) => {
-    getProduct({
-      isActive: true,
-      search: searchValue,
-      PriceModeId: 1,
-    });
-  }, 500);
 
   const currentOrders = watch("order") || [];
 
@@ -59,9 +48,6 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
   const discountPercentage =
     Number(String(watch("reg_discount") || "0").replace(/%/g, "")) +
     Number(String(watch("sp_discount") || "0").replace(/%/g, ""));
-
-  const totalDiscount = (totalAmount + vatAmount) * (discountPercentage / 100);
-  const grandTotal = totalAmount + vatAmount - totalDiscount;
 
   useEffect(() => {
     const currentOrders = watch("order") || [];
@@ -90,8 +76,6 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
               `order.${index}.selling_price`,
               newTotal.toLocaleString("en-US"),
             );
-
-            // setValue(`order.${index}.material`, updatedProduct);
           }
         }
       });
@@ -103,9 +87,82 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
   const isCOD = customer?.terms === "COD";
   const hasAmountLimit = customer?.creditLimit != null;
   const hasDaysLimit = customer?.daysLimit != null;
-  const isAmountExceeded = hasAmountLimit && customer?.remainingCredits <= 0;
-  const isDaysExceeded = hasDaysLimit && customer?.hasRemainingDays === false;
-  const canOrder = isCOD ? true : !(isAmountExceeded || isDaysExceeded);
+  const isAmountExceeded =
+    hasAmountLimit &&
+    customer?.remainingCredits <= 0 &&
+    customer?.remainingCreditAllowance <= 0 &&
+    customer?.remainingCreditLimit <= 0;
+  const isDaysExceeded = hasDaysLimit && customer?.hasRemainingDays === false && customer?.remainingDayLimit <= 0 && customer?.remainingDayAllowance <= 0;
+  const hasWithholdingAllowable =
+    customer?.clientTransactions?.some(
+      (transaction) =>
+        transaction.remainingBalance <= transaction.totalAmountDue * 0.01
+    ) ?? false;
+  const canOrder =
+    isCOD ||
+    (!isAmountExceeded && (!isDaysExceeded || hasWithholdingAllowable));
+  console.log((!isAmountExceeded && (!isDaysExceeded || hasWithholdingAllowable)), customer?.branchName)
+
+  const handleItemForApproval = () => {
+    const discountPercentage =
+      Number(String(watch("reg_discount") || "0").replace(/%/g, "")) +
+      Number(String(watch("sp_discount") || "0").replace(/%/g, ""));
+
+    console.log(watch("order"))
+    const total = watch("order")?.reduce((sum, item, idx) => {
+      const itemPrice = Number(String(item?.price || "0").replace(/,/g, ""));
+      const itemQty = Number(String(item?.quantity || "0").replace(/,/g, ""));
+      return sum + (itemPrice * itemQty);
+    }, 0);
+
+    const discountAmount = total * (discountPercentage / 100)
+
+    const totalCalculated = total - discountAmount
+
+
+    const {
+      creditType,
+      remainingCredits: c,
+      remainingDays: d,
+      creditLimit,
+      remainingDayAllowance,
+      remainingDayLimit,
+      remainingCreditLimit,
+      remainingCreditAllowance,
+    } = watch("customer") || {};
+
+
+    const isCOD = watch("customer")?.creditType === null;
+    if (isCOD) {
+      dispatch(setForApproval(false));
+    } else if (creditType === "Credit - Days") {
+      dispatch(
+        setForApproval(
+          d <= 0 && remainingDayAllowance <= 0 && remainingDayLimit <= 0
+            ? true
+            : false,
+        ),
+      );
+    } else if (
+      creditType === "Regular Credit" ||
+      creditType === "Credit - Amount"
+    ) {
+      dispatch(
+        setForApproval(
+          (c <= 0 &&
+            remainingCreditLimit <= 0 &&
+            remainingCreditAllowance <= 0) ||
+            (creditType === "Regular Credit" &&
+              d <= 0 &&
+              remainingDayAllowance <= 0 &&
+              remainingDayLimit <= 0) ||
+            totalCalculated > (c + remainingCreditAllowance)
+            ? true
+            : false,
+        ),
+      );
+    }
+  };
 
   return (
     <Stack gap={1}>
@@ -130,6 +187,10 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                 alignItems={"center"}
                 justifyContent={"space-between"}
               >
+                <h1 style={{
+                  fontSize: 12,
+                  padding: 5
+                }}>{index + 1}.</h1>
                 <Autocomplete
                   fullWidth
                   disabled={
@@ -138,10 +199,9 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                     serveOrdering ||
                     !canOrder
                   }
-                  loading={fetchingProductArcana}
                   control={control}
                   name={`order.${index}.material`}
-                  options={productData || []}
+                  options={watch("customer")?.clientItems || []}
                   getOptionLabel={(option) =>
                     `${option?.itemCode} - ${option?.itemDescription}`
                   }
@@ -153,14 +213,9 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                       (order) => order.material?.itemCode === option.itemCode,
                     );
                   }}
-                  onKeyUp={(e) => {
-                    handleSearchArcana(e?.target?.value);
-                  }}
                   onClose={() => {
                     const selectedMaterial = watch(`order.${index}.material`);
-                    const rawPrice = Number(
-                      selectedMaterial?.currentPrice || 0,
-                    );
+                    const rawPrice = Number(selectedMaterial?.price || 0);
 
                     setValue(
                       `order.${index}.price`,
@@ -205,12 +260,7 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                 />
                 <AppTextBox
                   price
-                  disabled={
-                    approveOrdering ||
-                    viewOrdering ||
-                    serveOrdering ||
-                    !canOrder
-                  }
+                  disabled={true}
                   control={control}
                   name={`order.${index}.price`}
                   size="small"
@@ -250,27 +300,34 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                         return sum + itemPrice * itemQty;
                       }, 0);
 
-                    const projectedVat = projectedTotalAmount * 0.12;
-                    const projectedDiscount =
-                      (projectedTotalAmount + projectedVat) *
-                      (discountPercentage / 100);
-                    const projectedGrandTotal =
-                      projectedTotalAmount + projectedVat - projectedDiscount;
-
                     // --- LOGIC APPLIED HERE AS WELL ---
                     const isCOD = customer?.terms === "COD";
                     const hasAmountLimit = customer?.creditLimit != null;
 
+                    // Compare the net (after-discount) amount, same as handleItemForApproval
+                    const projectedNetAmount =
+                      projectedTotalAmount * (1 - discountPercentage / 100);
+
                     if (
                       !isCOD &&
                       hasAmountLimit &&
-                      projectedGrandTotal > customer?.remainingCredits
+                      projectedNetAmount >
+                      customer?.remainingCredits +
+                      customer?.remainingCreditAllowance +
+                      customer?.remainingCreditLimit
                     ) {
                       setValue(`order.${index}.quantity`, "");
                       setValue(`order.${index}.selling_price`, "");
+                      handleItemForApproval();
 
                       enqueueSnackbar(
-                        `Credit limit reached! Available balance: ₱${customer?.remainingCredits?.toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
+                        `Credit limit reached! Available balance: ₱${(
+                          customer?.remainingCredits +
+                          customer?.remainingCreditAllowance +
+                          customer?.remainingCreditLimit
+                        )?.toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                        })}`,
                         { variant: "warning" },
                       );
                     } else {
@@ -281,6 +338,7 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                           maximumFractionDigits: 2,
                         },
                       );
+                      handleItemForApproval();
                       setValue(`order.${index}.selling_price`, formattedTotal);
                     }
                   }}
@@ -334,27 +392,34 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                         return sum + itemPrice * itemQty;
                       }, 0);
 
-                    const projectedVat = projectedTotalAmount * 0.12;
-                    const projectedDiscount =
-                      (projectedTotalAmount + projectedVat) *
-                      (discountPercentage / 100);
-                    const projectedGrandTotal =
-                      projectedTotalAmount + projectedVat - projectedDiscount;
-
                     // --- LOGIC APPLIED HERE AS WELL ---
                     const isCOD = customer?.terms === "COD";
                     const hasAmountLimit = customer?.creditLimit != null;
 
+                    // Compare the net (after-discount) amount, same as handleItemForApproval
+                    const projectedNetAmount =
+                      projectedTotalAmount * (1 - discountPercentage / 100);
+
                     if (
                       !isCOD &&
                       hasAmountLimit &&
-                      projectedGrandTotal > customer?.remainingCredits
+                      projectedNetAmount >
+                      customer?.remainingCredits +
+                      customer?.remainingCreditAllowance +
+                      customer?.remainingCreditLimit
                     ) {
                       setValue(`order.${index}.quantity`, "");
                       setValue(`order.${index}.selling_price`, "");
+                      handleItemForApproval();
 
                       enqueueSnackbar(
-                        `Credit limit reached! Available balance: ₱${customer?.remainingCredits?.toLocaleString("en-US", { minimumFractionDigits: 2 })}`,
+                        `Credit limit reached! Available balance: ₱${(
+                          customer?.remainingCredits +
+                          customer?.remainingCreditAllowance +
+                          customer?.remainingCreditLimit
+                        )?.toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                        })}`,
                         { variant: "warning" },
                       );
                     } else {
@@ -365,6 +430,7 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                           maximumFractionDigits: 2,
                         },
                       );
+                      handleItemForApproval();
                       setValue(`order.${index}.selling_price`, formattedTotal);
                     }
                   }}
@@ -432,6 +498,7 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
                     disabled={watch("order")?.length === 1}
                     onClick={() => {
                       remove(index);
+                      handleItemForApproval();
                     }}
                   >
                     <RemoveCircleOutlineOutlinedIcon
@@ -452,9 +519,12 @@ const OrderingProducts = ({ watch, control, errors, setValue }) => {
             </Stack>
           );
         })}
-        {(createOrdering || updateOrdering) && (
+        {((createOrdering || updateOrdering) && fields.length < 15) && (
           <Button
-            disabled={!canOrder}
+            disabled={
+              !canOrder ||
+              watch("customer")?.clientItems?.length === fields.length
+            }
             variant="contained"
             onClick={() => {
               append({

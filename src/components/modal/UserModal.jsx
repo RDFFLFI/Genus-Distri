@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import {
   Button,
@@ -6,66 +6,65 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
+  TextField as MuiTextField,
   Stack,
   Typography,
-  TextField as MuiTextField,
-  IconButton,
-  useMediaQuery,
+  useMediaQuery
 } from "@mui/material";
 import { useDispatch, useSelector } from "react-redux";
 
-import SwapHorizontalCircleOutlinedIcon from "@mui/icons-material/SwapHorizontalCircleOutlined";
-import DoDisturbAltOutlinedIcon from "@mui/icons-material/DoDisturbAltOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import DoDisturbAltOutlinedIcon from "@mui/icons-material/DoDisturbAltOutlined";
+import SwapHorizontalCircleOutlinedIcon from "@mui/icons-material/SwapHorizontalCircleOutlined";
 
-import { resetModal, setHasRun } from "../../services/server/slice/modalSlice";
-import "../styles/ChangePassword.scss";
-import user from "../../assets/svg/user.svg";
 import { useForm } from "react-hook-form";
-import { yupResolver } from "@hookform/resolvers/yup";
-import userSchema from "../schema/userSchema";
-import AppTextBox from "../custom/AppTextBox";
-import Autocomplete from "../custom/AutoComplete";
-import { useEmployeeQuery } from "../../services/server/request/sedarAPI";
+import user from "../../assets/svg/user.svg";
+import { handleScroll } from "../../services/functions/reusableFunctions";
+import useParamsHook from "../../services/hooks/useParamsHook";
 import {
   useLazyOneChargingQuery,
   useOneChargingQuery,
 } from "../../services/server/api/oneChargingAPI";
-import useParamsHook from "../../services/hooks/useParamsHook";
 import {
   useLazyRoleQuery,
   useRoleQuery,
 } from "../../services/server/api/rolesAPI";
-import { handleScroll } from "../../services/functions/reusableFunctions";
+import { useEmployeeQuery } from "../../services/server/request/sedarAPI";
+import { resetModal, setHasRun } from "../../services/server/slice/modalSlice";
+import AppTextBox from "../custom/AppTextBox";
+import Autocomplete from "../custom/AutoComplete";
+import "../styles/ChangePassword.scss";
 
+import { useSnackbar } from "notistack";
 import { mapPayloadUser } from "../../services/functions/dataMapping";
+import { objectError } from "../../services/functions/errorResponse";
+import { FetchDataFn } from "../../services/functions/FetchDataFn";
+import {
+  useCreateUserMutation,
+  useUpdateUserMutation,
+} from "../../services/server/api/usersAPI";
 import {
   setChargingData,
   setRolesData,
   setTdoData,
 } from "../../services/server/slice/valuesSlice";
-import {
-  useCreateUserMutation,
-  useUpdateUserMutation,
-} from "../../services/server/api/usersAPI";
-import { useSnackbar } from "notistack";
-import { objectError } from "../../services/functions/errorResponse";
 import LoadingForm from "../custom/LoadingForm";
-import { FetchDataFn } from "../../services/functions/FetchDataFn";
 
 import warningImg from "../../assets/svg/warning.svg";
-import AppPrompt from "../custom/AppPrompt";
-import {
-  resetPrompt,
-  setWarning,
-} from "../../services/server/slice/promptSlice";
 import useArcanaParamsHook from "../../services/hooks/useArcanaParamsHook";
+import { useCheckCharging } from "../../services/hooks/useCheckDataHook";
+import { useDebounceCallback } from "../../services/hooks/useDebounceCallBack";
 import {
   useLazyTdoQuery,
   useTdoQuery,
 } from "../../services/server/api/arcana/arcanaAPI";
-import { useDebounceCallback } from "../../services/hooks/useDebounceCallBack";
-import { useCheckCharging } from "../../services/hooks/useCheckDataHook";
+import { useOrderTypeQuery } from "../../services/server/api/orderTypeAPI";
+import {
+  resetPrompt,
+  setWarning,
+} from "../../services/server/slice/promptSlice";
+import AppPrompt from "../custom/AppPrompt";
 
 const UserModal = () => {
   const dispatch = useDispatch();
@@ -114,6 +113,12 @@ const UserModal = () => {
   } = useOneChargingQuery(params);
 
   const { data: tdo } = useTdoQuery(paramsTDO);
+  const { data: orderType, isFetching, isError, isSuccess } = useOrderTypeQuery({
+    status: "active",
+    page: 1,
+    per_page
+      : 10000
+  });
 
   const [searchCharging, { data: chargingFetch }] = useLazyOneChargingQuery();
   const [searchRoles, { data: rolesFetch }] = useLazyRoleQuery();
@@ -140,9 +145,13 @@ const UserModal = () => {
       role_id: null,
       charging: null,
       scope_order: [],
+      order_type: null
     },
   });
+
+  console.log(watch())
   const submitHandler = async (submitData) => {
+    console.log(submitData)
     const payload = {
       ...mapPayloadUser(submitData),
       id:
@@ -151,6 +160,8 @@ const UserModal = () => {
           : null,
       for_syncing: userData?.status === "Pending" && true,
     };
+
+    console.log(payload, "payload")
 
     try {
       const res =
@@ -178,6 +189,7 @@ const UserModal = () => {
       charging: chargingData?.find(
         (item) => item?.sync_id === userData?.charging_id?.toString(),
       ),
+      order_type: orderType?.result?.data?.find((item) => item.code === userData?.order_type_code),
       scope_order: userData?.customer?.map((item) =>
         chargingData?.find(
           (chargingItem) => chargingItem?.code === item?.charging_code,
@@ -251,7 +263,7 @@ const UserModal = () => {
 
         dispatch(setChargingData(res?.data?.result || []));
       }
-    } catch (error) {}
+    } catch (error) { }
   };
 
   useEffect(() => {
@@ -368,9 +380,9 @@ const UserModal = () => {
       </DialogTitle>
 
       {!loadingCharging &&
-      !loadingRoles &&
-      !loadingSedar &&
-      !running.current ? (
+        !loadingRoles &&
+        !loadingSedar &&
+        !running.current ? (
         <form onSubmit={handleSubmit(submitHandler)}>
           <DialogContent>
             <Stack gap={0.5}>
@@ -440,6 +452,8 @@ const UserModal = () => {
                   helperText={errors?.username?.message}
                 />
               </Stack>
+
+
               <Autocomplete
                 loading={loadingRoles}
                 control={control}
@@ -468,6 +482,26 @@ const UserModal = () => {
                     variant="outlined"
                     error={Boolean(errors.role_id)}
                     helperText={errors.role_id?.message}
+                  />
+                )}
+              />
+
+              <Autocomplete
+                control={control}
+                name="order_type"
+                options={orderType?.result?.data ?? []}
+                getOptionLabel={(option) => option?.code ?? ""}
+                isOptionEqualToValue={(option, value) => option.id === value.id}
+                noOptionsText={
+                  errorRoles ? "No roles found" : "Searching roles..."
+                }
+                renderInput={(params) => (
+                  <MuiTextField
+                    {...params}
+                    label="Order Type"
+                    size="small"
+                    error={!!errors.name}
+                    helperText={errors.name?.message}
                   />
                 )}
               />

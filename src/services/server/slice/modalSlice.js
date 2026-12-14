@@ -36,6 +36,9 @@ const initialState = {
   orderingModal: false,
   ordering: null,
   orders: null,
+  poOrder: false,
+  viewBatch: false,
+  forApproval: false,
   selectedIndex: null,
   viewOrdering: false,
   approverModal: false,
@@ -44,7 +47,9 @@ const initialState = {
   approveOrdering: false,
   serveOrdering: false,
   printableModal: false,
+  confirmModal: false,
   hasRun: false,
+  batchData: [],
 };
 
 const modalSlice = createSlice({
@@ -141,6 +146,15 @@ const modalSlice = createSlice({
     setOrderType: (state, action) => {
       state.orderType = action.payload;
     },
+    setPoOrder: (state, action) => {
+      state.poOrder = action.payload;
+    },
+    setViewBatch: (state, action) => {
+      state.viewBatch = action.payload;
+    },
+    setForApproval: (state, action) => {
+      state.forApproval = action.payload;
+    },
     setCustomerModal: (state, action) => {
       state.customerModal = action.payload;
     },
@@ -182,6 +196,12 @@ const modalSlice = createSlice({
     },
     setHasRun: (state, action) => {
       state.hasRun = action.payload;
+    },
+    setBatchData: (state, action) => {
+      state.batchData = action.payload;
+    },
+    setConfirmModal: (state, action) => {
+      state.confirmModal = action.payload;
     },
     resetModal: () => {
       return initialState;
@@ -225,6 +245,8 @@ export const {
   setOrderingModal,
   setOrdering,
   setOrders,
+  setPoOrder,
+  setViewBatch,
   setSelectedIndex,
   setApproverModal,
   setViewOrdering,
@@ -233,8 +255,11 @@ export const {
   setApproveOrdering,
   setServeOrdering,
   setPrintableModal,
+  setForApproval,
   setHasRun,
+  setBatchData,
   resetModal,
+  setConfirmModal
 } = modalSlice.actions;
 
 export default modalSlice.reducer;

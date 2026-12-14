@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   Button,
@@ -8,39 +8,41 @@ import {
   DialogTitle,
   IconButton,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 
 import { MobileTimePicker } from "@mui/x-date-pickers/MobileTimePicker";
 import dayjs from "dayjs";
 
-import SwapHorizontalCircleOutlinedIcon from "@mui/icons-material/SwapHorizontalCircleOutlined";
-import DoDisturbAltOutlinedIcon from "@mui/icons-material/DoDisturbAltOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import DoDisturbAltOutlinedIcon from "@mui/icons-material/DoDisturbAltOutlined";
+import SwapHorizontalCircleOutlinedIcon from "@mui/icons-material/SwapHorizontalCircleOutlined";
 
+import { yupResolver } from "@hookform/resolvers/yup";
+import { Controller, useForm } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
 import { resetModal } from "../../services/server/slice/modalSlice";
-import { Controller, useForm } from "react-hook-form";
-import { yupResolver } from "@hookform/resolvers/yup";
 
-import "../styles/ChangePassword.scss";
 import rolesImage from "../../assets/svg/roles.svg";
-import AppTextBox from "../custom/AppTextBox";
+import "../styles/ChangePassword.scss";
 
-import { objectError } from "../../services/functions/errorResponse";
 import { useSnackbar } from "notistack";
+import { objectError } from "../../services/functions/errorResponse";
 import {
   useCreateCutOffMutation,
   useUpdateCutOffMutation,
 } from "../../services/server/api/cutoffAPI";
 import cutOffSchema from "../schema/cutOffSchema";
 
-import AppPrompt from "../custom/AppPrompt";
 import warningImg from "../../assets/svg/warning.svg";
+import { useOrderTypeQuery } from "../../services/server/api/orderTypeAPI";
 import {
   resetPrompt,
   setWarning,
 } from "../../services/server/slice/promptSlice";
+import AppPrompt from "../custom/AppPrompt";
+import Autocomplete from "../custom/AutoComplete";
 
 const CutOffModal = () => {
   const dispatch = useDispatch();
@@ -51,10 +53,19 @@ const CutOffModal = () => {
   const cutOff = useSelector((state) => state.modal.cutOff);
   const warning = useSelector((state) => state.prompt.warning);
 
+  console.log(cutOff)
   const [createCutOff, { isLoading: loadingCreate }] =
     useCreateCutOffMutation();
   const [updateCutOff, { isLoading: loadingUpdate }] =
     useUpdateCutOffMutation();
+  const { data, isFetching, isError, isSuccess } = useOrderTypeQuery({
+    status: "active",
+    page: 1,
+    per_page
+      : 10000
+  });
+
+  console.log(data)
 
   const {
     control,
@@ -63,7 +74,7 @@ const CutOffModal = () => {
     setValue,
     reset,
     setError,
-    formState: { errors },
+    formState: { errors, isValid },
   } = useForm({
     resolver: yupResolver(cutOffSchema),
     defaultValues: {
@@ -72,10 +83,12 @@ const CutOffModal = () => {
     },
   });
 
+  console.log(watch())
+
   const submitHandler = async (submitData) => {
     const payload = {
       time: dayjs(submitData?.time).format("HH:mm:ss"),
-      name: submitData?.name,
+      name: submitData?.name?.code,
       id: cutOff !== null ? cutOff?.id : null,
     };
 
@@ -96,7 +109,7 @@ const CutOffModal = () => {
   useEffect(() => {
     if (cutOff !== null) {
       const newData = {
-        name: cutOff?.name || "",
+        name: data?.result?.data?.find((info) => info.code === cutOff?.name) || "",
         time: cutOff?.time
           ? dayjs(`${dayjs().format("YYYY-MM-DD")}T${cutOff.time}`)
           : null,
@@ -140,12 +153,21 @@ const CutOffModal = () => {
       <form onSubmit={handleSubmit(submitHandler)}>
         <DialogContent>
           <Stack gap={1.3}>
-            <AppTextBox
+            <Autocomplete
               control={control}
               name="name"
-              label="Name"
-              error={Boolean(errors?.name)}
-              helperText={errors?.name?.message}
+              options={data?.result?.data ?? []}
+              getOptionLabel={(option) => option?.code ?? ""}
+              isOptionEqualToValue={(option, value) => option.id === value.id}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Order Type"
+                  error={!!errors.name}
+                  helperText={errors.name?.message}
+                  fullWidth
+                />
+              )}
             />
 
             <Controller
@@ -181,7 +203,7 @@ const CutOffModal = () => {
           >
             <Button
               type="submit"
-              disabled={watch("time") === "" || watch("name") === ""}
+              disabled={!isValid}
               className="change-password-button"
               loading={loadingCreate || loadingUpdate}
               loadingPosition="start"

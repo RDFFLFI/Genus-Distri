@@ -1,4 +1,5 @@
 import {
+  Checkbox,
   Chip,
   IconButton,
   Stack,
@@ -8,13 +9,15 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  Typography,
+  Typography
 } from "@mui/material";
-import moment from "moment";
 import dayjs from "dayjs";
+import moment from "moment";
 // import "../styles/TableGrid.scss";
 
 import InsertLinkOutlinedIcon from "@mui/icons-material/InsertLinkOutlined";
+import { useDispatch, useSelector } from "react-redux";
+import { setOrders } from "../../services/server/slice/promptSlice";
 
 const TableGrid = ({
   header = [],
@@ -23,6 +26,10 @@ const TableGrid = ({
   onView,
   multipleView,
 }) => {
+  const dispatch = useDispatch();
+
+  const orders = useSelector((state) => state.prompt.orders);
+
   return (
     <TableContainer>
       <Table>
@@ -31,7 +38,32 @@ const TableGrid = ({
             {header?.map((head, index) => {
               return (
                 <TableCell key={index} align={head?.alignHeader}>
-                  <Typography>{head?.name}</Typography>
+                  {head?.headType === undefined && (
+                    <Typography>{head?.name}</Typography>
+                  )}
+
+                  {head?.type === "select" && (
+                    <Stack flexDirection={"row"} alignItems={"center"}>
+                      <Checkbox
+                        sx={{
+                          color: "#FFFFFF",
+                        }}
+                        checked={orders?.length === items?.data?.length}
+                        onChange={() => {
+                          if (orders?.length === items?.data?.length) {
+                            dispatch(setOrders([]));
+                          } else {
+                            dispatch(setOrders(items?.data));
+                          }
+                        }}
+                      />
+                      <Typography noWrap>
+                        {orders?.length !== items?.data?.length
+                          ? "All"
+                          : "Clear"}
+                      </Typography>
+                    </Stack>
+                  )}
                 </TableCell>
               );
             })}
@@ -39,22 +71,77 @@ const TableGrid = ({
         </TableHead>
         <TableBody>
           {items?.data?.map((i, ind) => {
+            // Find the selected order
+            const order = orders?.find((o) => o.id === i.id);
+
+            // Renamed 'order' to 'ord' inside the loop to avoid conflicting with the 'order' variable above
+            const isCompleted =
+              i?.umd_order?.every((ord) => ord?.remaining <= 0) ?? false;
+
             return (
               <TableRow
                 key={ind}
                 onClick={(e) => {
-                  onSelect(e, i);
+                  if (orders?.length === 0) {
+                    onSelect(e, i);
+                  } else {
+                    e.stopPropagation();
+                    if (order) {
+                      dispatch(setOrders(orders?.filter((o) => o.id !== i.id)));
+                    } else {
+                      dispatch(setOrders([...orders, i]));
+                    }
+                  }
                 }}
               >
                 {header?.map((head, index) => {
+                  const safeStringValue =
+                    i[head?.value]?.toString()?.toLowerCase() === "approved"
+                      ? "Ready to Consolidate"
+                      : i[head?.value]?.toString()?.toLowerCase();
+                  const chipStatus =
+                    i?.umd_order?.length === 0
+                      ? safeStringValue
+                      : isCompleted
+                        ? "delivered"
+                        : "partially delivered";
+
                   return (
-                    <TableCell key={index} align={head?.alignHeader}>
+                    <TableCell
+                      key={index}
+                      align={head?.alignHeader}
+                      onClick={(e) => {
+                        head?.type === "select" && e.stopPropagation();
+                      }}
+                    >
+                      {head?.type === "select" && (
+                        <Checkbox
+                          checked={!!order}
+                          onChange={() => {
+                            if (order) {
+                              dispatch(
+                                setOrders(orders?.filter((o) => o.id !== i.id)),
+                              );
+                            } else {
+                              dispatch(setOrders([...orders, i]));
+                            }
+                          }}
+                        />
+                      )}
+
                       {head?.type === undefined && (
                         <Typography>{i[head?.value]}</Typography>
                       )}
+
+                      {head?.type === "text" && (
+                        <Typography>{i[head?.value]}</Typography>
+
+                      )}
+
                       {head?.type === "index" && (
                         <Typography>{ind + 1}</Typography>
                       )}
+
                       {head?.type === "status" && (
                         <Chip
                           label={i[head?.value]?.toLowerCase()}
@@ -68,7 +155,7 @@ const TableGrid = ({
                                 return: "#FFE4E1",
                                 rejected: "#FFE4E1",
                                 served: "#EDE9FE",
-                                consolidated: "#D1FAE5",
+                                consolidated: "#E0E7FF",
                                 "ready for preparation": "#FEF3C7",
                                 "ready to sync": "#E0F2FE",
                                 "ready to pick-up": "#E7F5FF",
@@ -83,7 +170,7 @@ const TableGrid = ({
                                 completed: "#1E40AF",
                                 return: "#B22222",
                                 rejected: "#B22222",
-                                consolidated: "#065F46",
+                                consolidated: "#3730A3",
                                 "ready for preparation": "#92400E",
                                 "ready to sync": "#0284C7",
                                 "ready to pick-up": "#0369A1",
@@ -99,7 +186,7 @@ const TableGrid = ({
                                 completed: "#60A5FA",
                                 return: "#FF7F7F",
                                 rejected: "#FF7F7F",
-                                consolidated: "#34D399",
+                                consolidated: "#A5B4FC",
                                 "ready for preparation": "#FBBF24",
                                 "ready to sync": "#7DD3FC",
                                 "ready to pick-up": "#38BDF8",
@@ -114,6 +201,73 @@ const TableGrid = ({
                           }}
                         />
                       )}
+
+                      {head?.type === "umdStatus" && (
+                        <Chip
+                          label={chipStatus}
+                          sx={{
+                            bgcolor:
+                              {
+                                pending: "#FEF3C7",
+                                "Ready to Consolidate": "#D1FAE5",
+                                reject: "#FEE2E2",
+                                completed: "#DBEAFE",
+                                return: "#FFE4E1",
+                                rejected: "#FFE4E1",
+                                served: "#EDE9FE",
+                                consolidated: "#E0E7FF",
+                                "ready for preparation": "#FEF3C7",
+                                "ready to sync": "#E0F2FE",
+                                "ready to pick-up": "#E7F5FF",
+                                "ready to deliver": "#E7F5FF",
+                                delivered: "#CCFBF1",
+                                "partially delivered": "#FED7AA",
+                              }[chipStatus] || "#F3F4F6",
+
+                            color:
+                              {
+                                pending: "#92400E",
+                                "Ready to Consolidate": "#065F46",
+                                reject: "#7F1D1D",
+                                completed: "#1E40AF",
+                                return: "#B22222",
+                                rejected: "#B22222",
+                                consolidated: "#3730A3",
+                                "ready for preparation": "#92400E",
+                                "ready to sync": "#0284C7",
+                                "ready to pick-up": "#0369A1",
+                                "ready to deliver": "#0369A1",
+                                delivered: "#115E59",
+                                "partially delivered": "#9A3412",
+                              }[chipStatus] || "#111827",
+
+                            border: "1px solid",
+                            borderColor:
+                              {
+                                pending: "#FBBF24",
+                                "Ready to Consolidate": "#34D399",
+                                reject: "#F87171",
+                                completed: "#60A5FA",
+                                return: "#FF7F7F",
+                                rejected: "#FF7F7F",
+                                consolidated: "#A5B4FC",
+                                "ready for preparation": "#FBBF24",
+                                "ready to sync": "#7DD3FC",
+                                "ready to pick-up": "#38BDF8",
+                                "ready to deliver": "#38BDF8",
+                                delivered: "#2DD4BF",
+                                "partially delivered": "#F97316",
+                              }[chipStatus] || "#D1D5DB",
+
+                            padding: "2px 10px",
+                            borderRadius: "9999px",
+                            fontSize: "0.875rem",
+                            fontWeight: 500,
+                            textTransform: "capitalize",
+                          }}
+                        />
+                      )}
+
                       {head?.type === "multimedia" && (
                         <Stack
                           gap={1}
@@ -123,10 +277,11 @@ const TableGrid = ({
                           <Typography>{i[head?.value]}</Typography>
                         </Stack>
                       )}
+
                       {head?.type === "time" && (
                         <Typography>
                           {dayjs(
-                            `${dayjs().format("YYYY-MM-DD")}T${i[head?.value]}`
+                            `${dayjs().format("YYYY-MM-DD")}T${i[head?.value]}`,
                           ).format("hh:mm a")}
                         </Typography>
                       )}
@@ -134,10 +289,11 @@ const TableGrid = ({
                       {head?.type === "date" && (
                         <Typography>
                           {moment(new Date(i[head?.value])).format(
-                            "MMM DD, YYYY"
+                            "MMM DD, YYYY",
                           )}
                         </Typography>
                       )}
+
                       {head?.type === "parent" && (
                         <Typography>{i[head.value]?.[head.child]}</Typography>
                       )}
@@ -152,6 +308,7 @@ const TableGrid = ({
                           <InsertLinkOutlinedIcon />
                         </IconButton>
                       )}
+
                       {head?.type === "stack" && (
                         <Stack>
                           <Typography fontWeight={700}>
@@ -175,6 +332,7 @@ const TableGrid = ({
                           </Typography>
                         </Stack>
                       )}
+
                       {head?.type === "stackNoStyle" && (
                         <Stack>
                           <Typography>{i[head?.primary]}</Typography>
@@ -204,7 +362,7 @@ const TableGrid = ({
 
                                   color:
                                     {
-                                      1: "##1F2937",
+                                      1: "#1F2937", // FIXED: Removed double ## here
                                     }[child?.orderBy] || "#4B5563",
                                 }}
                               >

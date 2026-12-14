@@ -1,36 +1,33 @@
 import {
   Button,
   Dialog,
-  DialogContent,
-  Stack,
-  Typography,
-  TextField as MuiTextField,
-  IconButton,
-  Divider,
-  Box,
-  Chip,
   DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  IconButton,
+  Stack,
+  Typography
 } from "@mui/material";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   resetModal,
-  setHasRun,
-  setSelectedIndex,
+  setForApproval,
+  setHasRun
 } from "../../services/server/slice/modalSlice";
-import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
 
-import "../styles/ChangePassword.scss";
-import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
+import { useFieldArray, useForm } from "react-hook-form";
 import orderingSchema from "../schema/orderingSchema";
+import "../styles/ChangePassword.scss";
 
+import CloseIcon from "@mui/icons-material/Close";
+import DeleteForeverOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
 import RemoveCircleOutlineOutlinedIcon from "@mui/icons-material/RemoveCircleOutlineOutlined";
 import ShoppingCartCheckoutOutlinedIcon from "@mui/icons-material/ShoppingCartCheckoutOutlined";
 import ThumbUpOutlinedIcon from "@mui/icons-material/ThumbUpOutlined";
 import UpdateOutlinedIcon from "@mui/icons-material/UpdateOutlined";
-import DeleteForeverOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
-import CloseIcon from "@mui/icons-material/Close";
 
 import { decodeUser, getCustomer } from "../../services/functions/saveUser";
 
@@ -45,6 +42,10 @@ import {
 
 import { enqueueSnackbar } from "notistack";
 import {
+  useLazyOneChargingQuery,
+  useOneChargingQuery,
+} from "../../services/server/api/oneChargingAPI";
+import {
   setApprove,
   setArchive,
   setCreate,
@@ -54,32 +55,30 @@ import {
   setServe,
   setUpdate,
 } from "../../services/server/slice/promptSlice";
-import CreateOrderPrompt from "../custom/CreateOrderPrompt";
 import {
   clearCustomerData,
   setChargingData,
+  setProductData,
 } from "../../services/server/slice/valuesSlice";
-import {
-  useLazyOneChargingQuery,
-  useOneChargingQuery,
-} from "../../services/server/api/oneChargingAPI";
+import CreateOrderPrompt from "../custom/CreateOrderPrompt";
 
 import warningImg from "../../assets/svg/warning.svg";
-import AppPrompt from "../custom/AppPrompt";
 import {
   resetPrompt,
   setWarning,
 } from "../../services/server/slice/promptSlice";
+import AppPrompt from "../custom/AppPrompt";
 
+import { canUpdateOrder } from "../../services/constant/checkValue";
 import { FetchDataFn } from "../../services/functions/FetchDataFn";
 import {
   useLazyCustomerQuery,
   useLazyProductQuery,
   useLazyTdoQuery,
 } from "../../services/server/api/arcana/arcanaAPI";
+import MobileLoading from "../custom/MobileLoading";
 import { OrderingFields } from "../pages/order/OrderingFields";
 import OrderingProducts from "../pages/order/OrderingProducts";
-import MobileLoading from "../custom/MobileLoading";
 
 const OrderingModal = () => {
   const dispatch = useDispatch();
@@ -94,6 +93,8 @@ const OrderingModal = () => {
   const updateOrdering = useSelector((state) => state.modal.updateOrdering);
   const approveOrdering = useSelector((state) => state.modal.approveOrdering);
   const serveOrdering = useSelector((state) => state.modal.serveOrdering);
+  const poOrder = useSelector((state) => state.modal.poOrder);
+
   const productData = useSelector((state) => state.values.productData);
   const tdoData = useSelector((state) => state.values.tdoData);
 
@@ -104,6 +105,7 @@ const OrderingModal = () => {
   const selectedIndex = useSelector((state) => state.modal.selectedIndex);
   const chargingData = useSelector((state) => state.values.chargingData);
   const warning = useSelector((state) => state.prompt.warning);
+  const forApproval = useSelector((state) => state.modal.forApproval);
 
   const loadingProduct = useSelector((state) => state.modal.isLoading);
 
@@ -133,7 +135,7 @@ const OrderingModal = () => {
   } = useForm({
     resolver: yupResolver(orderingSchema),
     defaultValues: {
-      order_no: "",
+      // order_no: "",
       rush: "",
       reason: "",
       charging: null,
@@ -141,6 +143,7 @@ const OrderingModal = () => {
       tdo: null,
       customer: null,
       date_needed: null,
+      last_date_delivery: null,
       customer_address: "",
       branch_name: "",
       delivery_address: "",
@@ -161,24 +164,32 @@ const OrderingModal = () => {
     },
   });
 
+  console.log(watch())
   const { fields } = useFieldArray({
     control,
     name: "order",
   });
 
   const submitHandler = async (submitData) => {
+    console.log(submitData)
     const items = {
       ...submitData,
+      order_type: poOrder ? "BATCHING" : "REGULAR",
       charging: approveOrdering
         ? submitData?.charging
         : chargingData?.find(
-            (charge) => charge?.code === submitData?.charging?.charging_code,
-          ),
+          (charge) => charge?.code === submitData?.charging?.charging_code,
+        ),
     };
+
     const payload = {
-      ...mapOrderingPayload(items),
+      ...mapOrderingPayload({
+        ...items,
+      }),
       id: ordering !== null ? ordering?.id : null,
     };
+
+    console.log(payload)
 
     dispatch(setPayloadData(payload));
     createOrdering && dispatch(setCreate(true));
@@ -188,7 +199,10 @@ const OrderingModal = () => {
 
   const handleServe = async () => {
     const payload = {
-      ...mapOrderingPayload(getValues()),
+      ...mapOrderingPayload({
+        ...getValues(),
+        order_type: poOrder ? "BATCHING" : "REGULAR",
+      }),
       id: ordering !== null ? ordering?.id : null,
     };
 
@@ -199,7 +213,10 @@ const OrderingModal = () => {
 
   const handleReturn = async () => {
     const payload = {
-      ...mapOrderingPayload(getValues()),
+      ...mapOrderingPayload({
+        ...getValues(),
+        order_type: poOrder ? "BATCHING" : "REGULAR",
+      }),
       id: ordering !== null ? ordering?.id : null,
     };
     dispatch(setPayloadData(payload));
@@ -208,7 +225,10 @@ const OrderingModal = () => {
 
   const handleReject = async () => {
     const payload = {
-      ...mapOrderingPayload(getValues()),
+      ...mapOrderingPayload({
+        ...getValues(),
+        order_type: poOrder ? "BATCHING" : "REGULAR",
+      }),
       customer: { ...ordering?.customer },
 
       id: ordering !== null ? ordering?.id : null,
@@ -217,101 +237,28 @@ const OrderingModal = () => {
     dispatch(setArchive(true));
   };
 
-  const mapTransaction = (product, tdo, customerData) => {
+  const mapTransaction = (tdo, customerData) => {
     if (hasRun) return;
 
     const data = {
       ...mapOrderingData(
         ordering,
         customers,
-        [...product, ...productData],
+        customerData?.clientItems,
         tdo,
         customerData,
       ),
     };
-
     Object.entries(data).forEach(([key, value]) => {
       setValue(key, value);
     });
-
+    handleItemForApproval();
     dispatch(setHasRun(true));
   };
 
   const handleCheckMaterial = async (fetchedCustomer) => {
-    const priceMode = fetchedCustomer?.find(
-      (cust) => cust?.id?.toString() === ordering?.customer?.code,
-    );
-    if (!ordering?.order || ordering.order.length === 0) {
-      return { isValid: false, fetchedMaterials: [] };
-    }
-
-    const newlyFetchedMaterials = [];
-
-    try {
-      const results = await Promise.all(
-        ordering.order.map(async (mats) => {
-          const productName = mats?.material?.name;
-          const productCode = mats?.material?.code;
-
-          if (productData?.some((item) => item?.itemCode === productCode)) {
-            return true;
-          }
-
-          try {
-            const firstAttempt = await getProduct({
-              isActive: true,
-              search: productName,
-              PriceModeId: priceMode?.priceModeId,
-            }).unwrap();
-
-            const matchedItem = firstAttempt?.value?.items?.find(
-              (item) => item?.itemCode === productCode,
-            );
-
-            if (matchedItem) {
-              newlyFetchedMaterials.push(matchedItem);
-              return true;
-            }
-            throw new Error("No exact match by name");
-          } catch (error) {
-            enqueueSnackbar(
-              `Product "${productName}" not found or ambiguous, retrying with code...`,
-              { variant: "info" },
-            );
-
-            try {
-              const secondAttempt = await getProduct({
-                isActive: true,
-                search: productCode,
-                PriceModeId: priceMode?.priceModeId,
-              }).unwrap();
-
-              const matchedItemCode = secondAttempt?.value?.items?.find(
-                (item) => item?.itemCode === productCode,
-              );
-
-              if (matchedItemCode) {
-                newlyFetchedMaterials.push(matchedItemCode);
-                return true;
-              }
-              return false;
-            } catch (secondError) {
-              enqueueSnackbar(`Product "${productCode}" completely missing.`, {
-                variant: "error",
-              });
-              dispatch(resetModal());
-              return false;
-            }
-          }
-        }),
-      );
-
-      const isValid = results.every((res) => res === true);
-
-      return { isValid, fetchedMaterials: newlyFetchedMaterials };
-    } catch (err) {
-      return { isValid: false, fetchedMaterials: [] };
-    }
+    dispatch(setProductData(watch("customer")?.clientItems));
+    return true;
   };
 
   const handleCheckCustomer = async () => {
@@ -327,7 +274,9 @@ const OrderingModal = () => {
 
       const fetchedCustomer = await getClient({
         isActive: true,
+        PageSize: 100,
         DistriTypeId: getDistributionTypeId,
+        TDOId: user?.tdo,
       }).unwrap();
 
       return {
@@ -363,6 +312,13 @@ const OrderingModal = () => {
         id: watch("tdo")?.distributionTypeId,
         name: watch("tdo")?.distributionType,
       });
+
+      getClient({
+        isActive: true,
+        PageSize: 100,
+        DistriTypeId: watch("tdo")?.distributionTypeId,
+        TDOId: watch("tdo")?.id,
+      });
     }
   }, [ordering, tdoData]);
 
@@ -374,9 +330,9 @@ const OrderingModal = () => {
         await handleCheckCustomer();
       if (!isValid) return;
 
-      const { isValid: isMaterialValid, fetchedMaterials } =
-        await handleCheckMaterial(fetchedCustomer);
-      if (!isMaterialValid) return;
+      // const { isValid: isMaterialValid, fetchedMaterials } =
+      //   await handleCheckMaterial(fetchedCustomer);
+      // if (!isMaterialValid) return;
 
       if (
         !hasRun &&
@@ -386,7 +342,13 @@ const OrderingModal = () => {
           approveOrdering ||
           serveOrdering)
       ) {
-        mapTransaction(fetchedMaterials, fetchedTdo, fetchedCustomer);
+        mapTransaction(
+          fetchedTdo,
+          fetchedCustomer?.find(
+            (cust) =>
+              cust?.id?.toString() === ordering?.customer?.code.toString(),
+          ),
+        );
       }
     };
 
@@ -413,6 +375,7 @@ const OrderingModal = () => {
 
   useEffect(() => {
     if (customers?.length === 1 && !hasRun && createOrdering) {
+      console.log(customers)
       setValue("charging", customers[0]);
 
       getCharging({
@@ -434,7 +397,7 @@ const OrderingModal = () => {
     try {
       const res = await getTdo({
         isActive: true,
-        search: user?.tdo_name,
+        ...(user?.tdo_name && { search: user?.tdo_name }),
       }).unwrap();
     } catch (error) {
       enqueueSnackbar("Failed to establish a connection to Arcana.", {
@@ -448,6 +411,66 @@ const OrderingModal = () => {
     resetClient();
     resetTDO();
     resetProduct();
+  };
+
+  const handleItemForApproval = () => {
+    const discountPercentage =
+      Number(String(watch("reg_discount") || "0").replace(/%/g, "")) +
+      Number(String(watch("sp_discount") || "0").replace(/%/g, ""));
+
+    const total = watch("order")?.reduce((sum, item, idx) => {
+      const itemPrice = Number(String(item?.price || "0").replace(/,/g, ""));
+      const itemQty = Number(String(item?.quantity || "0").replace(/,/g, ""));
+      return sum + itemPrice * itemQty;
+    }, 0);
+
+    console.log(total, "TOTAL")
+
+    const {
+      creditType,
+      remainingCredits: c,
+      remainingDays: d,
+      creditLimit,
+      remainingDayAllowance,
+      remainingDayLimit,
+      remainingCreditLimit,
+      remainingCreditAllowance,
+    } = watch("customer") || {};
+
+    console.log(watch("customer"))
+
+    const isCOD = watch("customer")?.creditType === null;
+    if (isCOD) {
+      dispatch(setForApproval(false));
+    } else if (creditType === "Credit - Days") {
+      dispatch(
+        setForApproval(
+          d <= 0 && remainingDayAllowance <= 0
+            // && remainingDayLimit <= 0
+            ? true
+            : false,
+        ),
+      );
+    } else if (
+      creditType === "Regular Credit" ||
+      creditType === "Credit - Amount"
+    ) {
+      dispatch(
+        setForApproval(
+          (c <= 0 &&
+            // remainingCreditLimit <= 0 &&
+            remainingCreditAllowance <= 0) ||
+            (creditType === "Regular Credit" &&
+              d <= 0 &&
+              remainingDayAllowance <= 0
+              // && remainingDayLimit <= 0
+            ) ||
+            total > c
+            ? true
+            : false,
+        ),
+      );
+    }
   };
 
   return (
@@ -470,17 +493,35 @@ const OrderingModal = () => {
         "& .MuiDialog-paper": {
           width: "100%",
           maxWidth: "80%",
-          // minHeight: "%",
           maxHeight: "88%",
           borderRadius: 2,
-          paddingTop: 2,
         },
       }}
     >
+      <DialogTitle
+        sx={{
+          backgroundColor: "primary.main",
+          display: "flex",
+          justifyContent: "center",
+        }}
+      >
+        <Typography
+          sx={{
+            fontSize: 20,
+            fontWeight: 600,
+            color: "white",
+          }}
+        >
+          {poOrder ? "P.O. Order" : "Regular Order"}
+        </Typography>
+      </DialogTitle>
       <form onSubmit={handleSubmit(submitHandler)}>
         <DialogContent>
           <Stack position={"absolute"} top={0} right={2}>
             <IconButton
+              sx={{
+                color: "white",
+              }}
               onClick={() => {
                 dispatch(setWarning(true));
               }}
@@ -531,6 +572,7 @@ const OrderingModal = () => {
                     color="success"
                     type="submit"
                     disabled={
+                      !canUpdateOrder(watch("date_needed")) ||
                       fields.length === 0 ||
                       (watch("order") || []).some(
                         (item) =>
@@ -538,11 +580,12 @@ const OrderingModal = () => {
                           item?.quantity === null ||
                           item?.quantity === "",
                       ) ||
-                      watch("order_no") === "" ||
+                      // watch("order_no") === "" ||
                       watch("date_needed") === null ||
                       watch("charging") === null ||
                       watch("customer") === null ||
-                      loadingProduct
+                      loadingProduct ||
+                      (poOrder && watch("last_date_delivery") === null)
                     }
                     startIcon={<ShoppingCartCheckoutOutlinedIcon />}
                     size="small"
@@ -575,7 +618,9 @@ const OrderingModal = () => {
             {approveOrdering && !loadingTDO && !loadingClient && (
               <Stack flexDirection={"row"} gap={2} alignItems="center">
                 <Button
-                  disabled={loadingProduct}
+                  disabled={
+                    loadingProduct || !canUpdateOrder(watch("date_needed"))
+                  }
                   variant="contained"
                   color="success"
                   type="submit"

@@ -2,10 +2,17 @@ import dayjs from "dayjs";
 
 export const mapOrderingPayload = (submitData) => {
   const payload = {
-    order_no: submitData.order_no,
+    // order_no: submitData.order_no,
     rush: submitData.rush,
     reason: submitData.reason,
+    ...(submitData?.order_no && { order_no: submitData.order_no }),
+    status: submitData.status,
     date_needed: dayjs(submitData.date_needed).format("YYYY-MM-DD"),
+    last_date_delivery: submitData.last_date_delivery
+      ? dayjs(submitData.last_date_delivery).format("YYYY-MM-DD")
+      : null,
+
+    order_type: submitData.order_type,
     customer: {
       id: submitData?.customer?.id,
       code: submitData?.customer?.id,
@@ -20,19 +27,21 @@ export const mapOrderingPayload = (submitData) => {
         Number(String(submitData?.reg_discount).replace(/%/g, "")) / 100,
       discountSpecial:
         Number(String(submitData?.sp_discount).replace(/%/g, "")) / 100,
+      spDiscountId: submitData?.spDiscountId,
+      isOneTime: submitData?.isOneTime,
     },
     charging:
       submitData.charging?.charging_id !== undefined
         ? {
-            id: submitData.charging?.charging_id,
-            code: submitData.charging?.charging_code,
-            name: submitData.charging?.charging_name,
-          }
+          id: submitData.charging?.charging_id,
+          code: submitData.charging?.charging_code,
+          name: submitData.charging?.charging_name,
+        }
         : {
-            id: submitData.charging?.sync_id,
-            code: submitData.charging?.code,
-            name: submitData.charging?.name,
-          },
+          id: submitData.charging?.sync_id,
+          code: submitData.charging?.code,
+          name: submitData.charging?.name,
+        },
     company: {
       id: submitData?.charging?.company_id || "",
       code: submitData?.charging?.company_code || "",
@@ -310,38 +319,42 @@ export const mapOrderingData = (
   charging,
   productData,
   freshTdoData,
-  arcanaCustomer,
+  cust,
 ) => {
   const charge = charging?.find(
     (char) => char?.charging_code === ordering?.charging?.code,
   );
 
-  const cust = arcanaCustomer?.find(
-    (item) => item?.id?.toString() === ordering?.customer?.code,
-  );
-
+  // const cust = arcanaCustomer?.find(
+  //   (item) => item?.id?.toString() === ordering?.customer?.code,
+  // );
   const customerInfo = {
     branch_name: cust?.businessName,
     customer_address: `${cust?.businessAddress?.houseNumber} ${cust?.businessAddress?.streetName} ${cust?.businessAddress?.barangayName} ${cust?.businessAddress?.city} ${cust?.businessAddress?.province}`,
     delivery_address: `${cust?.businessAddress?.houseNumber} ${cust?.businessAddress?.streetName} ${cust?.businessAddress?.barangayName} ${cust?.businessAddress?.city} ${cust?.businessAddress?.province}`,
     tin: cust?.tinNumber,
-    reg_discount: cust?.fixedDiscount ? `${cust?.fixedDiscount}%` : "",
-    sp_discount: cust?.sp ? `${cust?.fixedDiscount}%` : "",
+    reg_discount: ordering?.customer?.discount_reg
+      ? `${parseFloat(ordering?.customer?.discount_reg) * 100}%`
+      : "",
+    sp_discount: ordering?.customer?.discount_special
+      ? `${parseFloat(ordering?.customer?.discount_special) * 100}%`
+      : "",
   };
 
   const tdoInfo = freshTdoData?.find((tdo) => tdo?.id === cust?.tdoId);
-
   const mapData = {
-    order_no: ordering?.order_no || "",
+    // order_no: ordering?.order_no || "",
     rush: ordering?.rush || "",
     reason: ordering?.reason || "",
+    po_number: ordering?.customer?.po_number,
+    last_date_delivery: dayjs(new Date(ordering?.last_date_delivery)) || null,
     charging: charge,
     customer: cust,
     tdo: tdoInfo,
     date_needed: dayjs(new Date(ordering?.date_needed)),
+    ...(ordering?.order_no && { order_no: ordering?.order_no }),
     ...customerInfo,
     order: ordering?.order?.map((item) => {
-      console.log(item);
       const material = productData?.find(
         (mats) => mats?.itemCode === item?.material?.code,
       );

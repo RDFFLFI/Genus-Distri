@@ -1,37 +1,35 @@
-import { Stack, TextField as MuiTextField } from "@mui/material";
-import React, { useEffect, useState } from "react";
-import AppTextBox from "../../custom/AppTextBox";
-import Autocomplete from "../../custom/AutoComplete";
-import { getCustomer } from "../../../services/functions/saveUser";
+import { TextField as MuiTextField, Stack } from "@mui/material";
+import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
+import dayjs from "dayjs";
+import { useEffect, useState } from "react";
+import { Controller } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
+import { getMinDateOffset } from "../../../services/constant/checkValue";
+import { getCustomer } from "../../../services/functions/saveUser";
+import useArcanaParamsHook from "../../../services/hooks/useArcanaParamsHook";
+import { useDebounceCallback } from "../../../services/hooks/useDebounceCallBack";
+import useParamsHook from "../../../services/hooks/useParamsHook";
+import {
+  useLazyCustomerQuery,
+  useLazyTdoQuery,
+  useLazyTypeQuery,
+  useTypeQuery
+} from "../../../services/server/api/arcana/arcanaAPI";
 import {
   useLazyOneChargingQuery,
   useOneChargingQuery,
 } from "../../../services/server/api/oneChargingAPI";
-import useParamsHook from "../../../services/hooks/useParamsHook";
 import {
-  clearCustomerData,
   setChargingData,
-  setProductData,
-  setTypeData,
+  setTypeData
 } from "../../../services/server/slice/valuesSlice";
-import {
-  useLazyCustomerQuery,
-  useLazyProductQuery,
-  useLazyTdoQuery,
-  useLazyTypeQuery,
-  useTypeQuery,
-} from "../../../services/server/api/arcana/arcanaAPI";
-import useArcanaParamsHook from "../../../services/hooks/useArcanaParamsHook";
-import { useDebounceCallback } from "../../../services/hooks/useDebounceCallBack";
-import { Controller } from "react-hook-form";
-import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
-import dayjs from "dayjs";
-import { enqueueSnackbar } from "notistack";
+import AppTextBox from "../../custom/AppTextBox";
+import Autocomplete from "../../custom/AutoComplete";
 
 export const OrderingFields = ({ control, errors, watch, setValue }) => {
   const dispatch = useDispatch();
   const [openPicker, setOpenPicker] = useState(false);
+  const [openPickerTwo, setOpenPickerTwo] = useState(false);
 
   const chargingUser = getCustomer();
   const chargingData = useSelector((state) => state.values.chargingData);
@@ -42,6 +40,7 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
   const approveOrdering = useSelector((state) => state.modal.approveOrdering);
   const serveOrdering = useSelector((state) => state.modal.serveOrdering);
   const viewOrdering = useSelector((state) => state.modal.viewOrdering);
+  const poOrder = useSelector((state) => state.modal.poOrder);
 
   const { params: paramsCharging } = useParamsHook();
   const { params: paramsType } = useArcanaParamsHook();
@@ -49,12 +48,12 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
   const [getCharging, { data: chargingFetch }] = useLazyOneChargingQuery();
   const { data: charging } = useOneChargingQuery(paramsCharging);
   const { data: type } = useTypeQuery(paramsType);
+
   const [getType, { data: typeFetch }] = useLazyTypeQuery();
   const [getTdo, { isFetching: tdoFetch }] = useLazyTdoQuery();
 
   const [getCustomerArcana, { isFetching: fetchArcanaCustomer }] =
     useLazyCustomerQuery();
-  const [getProduct, { isError: errorProduct }] = useLazyProductQuery();
 
   useEffect(() => {
     if (charging?.result?.data) {
@@ -74,14 +73,6 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
     }
   }, [type, typeFetch]);
 
-  useEffect(() => {
-    if (errorProduct) {
-      enqueueSnackbar("Failed to fetch products.", {
-        variant: "warning",
-      });
-    }
-  }, [errorProduct]);
-
   const handleSearchArcana = useDebounceCallback((searchValue) => {
     getType({
       isActive: true,
@@ -94,6 +85,7 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
       isActive: true,
       search: searchValue,
       PageSize: 100,
+      TDOId: watch("tdo")?.id,
     });
   }, 500);
 
@@ -104,9 +96,24 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
       delivery_address: `${data?.deliveryAddress?.houseNumber || ""} ${data?.deliveryAddress?.streetName || ""} ${data?.deliveryAddress?.barangayName || ""} ${data?.deliveryAddress?.city || ""} ${data?.deliveryAddress?.province || ""}`,
       tin: data?.tinNumber,
       reg_discount: data?.fixedDiscount ? `${data?.fixedDiscount}%` : "",
-      sp_discount: data?.sp ? `${data?.fixedDiscount}%` : "",
+      sp_discount: data?.specialDiscountPercentage
+        ? `${data?.specialDiscountPercentage}%`
+        : "",
+      spDiscountId: data?.specialDiscountId || null,
+      isOneTime: data?.isOneTime || false,
     };
     Object.entries(mappedData).forEach(([key, value]) => setValue(key, value));
+
+    setValue("order", [
+      {
+        id: new Date(),
+        material: null,
+        price: "",
+        quantity: "",
+        selling_price: "",
+        remarks: "",
+      },
+    ]);
   };
 
   return (
@@ -120,14 +127,14 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
         borderRadius: 2,
       }}
     >
-      <AppTextBox
+      {/* <AppTextBox
         disabled={approveOrdering || viewOrdering || serveOrdering}
         control={control}
         name="order_no"
         label="Order No."
         error={Boolean(errors?.order_no)}
         helperText={errors?.order_no?.message}
-      />
+      /> */}
       <Autocomplete
         disabled={approveOrdering || viewOrdering || serveOrdering}
         control={control}
@@ -137,11 +144,11 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
         }
         getOptionLabel={(option) => {
           const optName =
-            approveOrdering || viewOrdering || serveOrdering
+            viewOrdering || serveOrdering
               ? option?.name
               : option?.charging_name;
           const optCode =
-            approveOrdering || viewOrdering || serveOrdering
+            viewOrdering || serveOrdering
               ? option?.code
               : option?.charging_code;
 
@@ -176,55 +183,6 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
         )}
       />
 
-      {/* <Autocomplete
-        disabled={
-          approveOrdering ||
-          viewOrdering ||
-          serveOrdering ||
-          watch("charging") === null
-        }
-        loading={tdoFetch}
-        control={control}
-        name={"tdo"}
-        options={tdoData || []}
-        getOptionLabel={(option) => option?.fullname}
-        isOptionEqualToValue={(option, value) => option?.id === value?.id}
-        onKeyUp={(e) => {
-          handleSearchArcana(e?.target?.value);
-        }}
-        onClose={() => {
-          setValue("type", {
-            id: watch("tdo")?.distributionTypeId,
-            name: watch("tdo")?.distributionType,
-          });
-
-          setValue("customer", null);
-          [
-            "branch_name",
-            "tin",
-            "reg_discount",
-            "sp_discount",
-            "po_number",
-          ].forEach((field) => setValue(field, ""));
-
-          getCustomerArcana({
-            isActive: true,
-            PageSize: 100,
-            DistriTypeId: watch("tdo")?.distributionTypeId,
-            TDOId: watch("tdo")?.id,
-          });
-        }}
-        renderInput={(params) => (
-          <MuiTextField
-            {...params}
-            label="Officer"
-            size="small"
-            variant="outlined"
-            error={Boolean(errors.charging)}
-            helperText={errors.charging?.message}
-          />
-        )}
-      /> */}
       <Autocomplete
         disabled={
           approveOrdering ||
@@ -237,7 +195,8 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
         control={control}
         name={"customer"}
         options={
-          customerData?.filter((cust) => cust?.tdoId === watch("tdo")?.id) || []
+          customerData
+          // ?.filter((cust) => cust?.tdoId === watch("tdo")?.id) || []
         }
         getOptionDisabled={(option) => {
           if (!option) return "";
@@ -249,18 +208,34 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
             creditType,
             remainingCredits: c,
             remainingDays: d,
+            creditLimit,
+            remainingDayAllowance,
+            remainingDayLimit,
+            remainingCreditLimit,
+            remainingCreditAllowance,
           } = option || {};
+
+          console.log(remainingDayAllowance);
 
           if (isCOD) {
             statusText = false;
           } else if (creditType === "Credit - Days") {
-            statusText = d <= 0 ? true : false;
+            statusText =
+              d <= 0 && remainingDayAllowance <= 0 && remainingDayLimit <= 0
+                ? true
+                : false;
           } else if (
             creditType === "Regular Credit" ||
             creditType === "Credit - Amount"
           ) {
             const limitReached =
-              c <= 0 || (creditType === "Regular Credit" && d <= 0);
+              (c <= 0 &&
+                remainingCreditLimit <= 0 &&
+                remainingCreditAllowance <= 0) ||
+              (creditType === "Regular Credit" &&
+                d <= 0 &&
+                remainingDayAllowance <= 0 &&
+                remainingDayLimit <= 0);
             statusText = limitReached ? true : false;
           }
 
@@ -275,22 +250,40 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
             creditType,
             remainingCredits: c,
             remainingDays: d,
+            creditLimit,
+            remainingDayAllowance,
+            remainingDayLimit,
+            remainingCreditLimit,
+            remainingCreditAllowance,
           } = option || {};
           let statusText = "";
+
+          console.log(d)
 
           if (isCOD) {
             statusText = "COD";
           } else if (creditType === "Credit - Days") {
-            statusText = d <= 0 ? "Limit Reached" : `${d} day(s) left`;
+            statusText =
+              d <= 0 && remainingDayAllowance <= 0 && remainingDayLimit <= 0
+                ? "Limit Reached"
+                : `${d} day(s) left`;
           } else if (
             creditType === "Regular Credit" ||
             creditType === "Credit - Amount"
           ) {
             const limitReached =
-              c <= 0 || (creditType === "Regular Credit" && d <= 0);
+              (c <= 0 &&
+                remainingCreditLimit <= 0 &&
+                remainingCreditAllowance <= 0) ||
+              (creditType === "Regular Credit" &&
+                d <= 0 &&
+                remainingDayAllowance <= 0 &&
+                remainingDayLimit <= 0);
             statusText = limitReached
               ? "Limit Reached"
-              : `₱${c?.toLocaleString()}`;
+              : creditType === "Regular Credit"
+                ? `₱${c <= 0 ? 0 : c?.toLocaleString()} , ${d} day(s) left`
+                : `₱${c <= 0 ? 0 : c?.toLocaleString()}`;
           }
 
           return statusText
@@ -302,14 +295,7 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
           handleSearchArcanaCustomer(e?.target?.value);
         }}
         onClose={async () => {
-          dispatch(setProductData([]));
           autoFillFields(watch("customer"));
-
-          getProduct({
-            isActive: true,
-            PageSize: 100,
-            PriceModeId: watch("customer")?.priceModeId,
-          });
         }}
         renderInput={(params) => (
           <MuiTextField
@@ -322,6 +308,7 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
           />
         )}
       />
+
       <Controller
         disabled={approveOrdering || viewOrdering || serveOrdering}
         control={control}
@@ -332,13 +319,17 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
             disableHighlightToday
             open={openPicker}
             onOpen={() => setOpenPicker(true)}
-            onClose={() => setOpenPicker(false)}
-            minDate={dayjs().add(3, "day")}
+            onClose={() => {
+              setOpenPicker(false);
+            }}
+            minDate={dayjs().add(getMinDateOffset(), "day")}
             maxDate={dayjs().add(1, "year")}
             label="Date Needed"
             value={field.value}
+            closeOnSelect
             onChange={(newValue) => {
               field.onChange(newValue);
+              setValue("final_delivery_date", null);
             }}
             slotProps={{
               textField: {
@@ -361,6 +352,60 @@ export const OrderingFields = ({ control, errors, watch, setValue }) => {
           />
         )}
       />
+      {poOrder && (
+        <Controller
+          disabled={
+            approveOrdering ||
+            viewOrdering ||
+            serveOrdering ||
+            watch("date_needed") === null
+          }
+          control={control}
+          name="last_date_delivery"
+          render={({ field }) => (
+            <MobileDatePicker
+              disabled={
+                approveOrdering ||
+                viewOrdering ||
+                serveOrdering ||
+                watch("date_needed") === null
+              }
+              disableHighlightToday
+              open={openPickerTwo}
+              onOpen={() => setOpenPickerTwo(true)}
+              onClose={() => setOpenPickerTwo(false)}
+              minDate={dayjs(watch("date_needed")).add(1, "day")}
+              maxDate={dayjs().add(2, "year")}
+              label="Final Delivery Deadline"
+              value={field.value}
+              onChange={(newValue) => {
+                field.onChange(newValue);
+              }}
+              slotProps={{
+                textField: {
+                  size: "small",
+                  InputProps: {
+                    style: {
+                      fontSize: "12px",
+                      paddingTop: "3px",
+                      paddingBottom: "3px",
+
+                      borderRadius: "6px",
+                    },
+                  },
+                  onClick: () =>
+                    !approveOrdering &&
+                    !viewOrdering &&
+                    watch("date_needed") !== null &&
+                    setOpenPickerTwo(true),
+                  error: Boolean(errors?.date_needed),
+                  helperText: errors?.date_needed?.message,
+                },
+              }}
+            />
+          )}
+        />
+      )}
       <AppTextBox
         disabled={true}
         control={control}
